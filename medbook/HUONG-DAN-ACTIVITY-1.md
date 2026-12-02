@@ -61,23 +61,29 @@ Một prompt tốt trong hoạt động này thường trả lời được sáu
 
 # 2. Cấu trúc thư mục
 
-Repo này **chính là thư mục gốc của dự án MedBook** (hãy mở terminal và Claude Code tại thư mục gốc của repo).
+Repo git `hust-medbook-speckit-n24/` chứa dự án MedBook trong thư mục con **`medbook/`** — đây là **thư mục gốc của dự án** (mọi đường dẫn trong hướng dẫn này đều tính từ `medbook/`). Hãy mở terminal và Claude Code tại `hust-medbook-speckit-n24/medbook/`; Spec-Kit xác định gốc dự án theo thư mục `.specify/` nên `specs/` sẽ được tạo trong `medbook/`.
 
 ```
-medbook-day3-activity1-dev/
-├── README.md                        ← giới thiệu repo
-├── HUONG-DAN-ACTIVITY-1.md          ← tài liệu hướng dẫn này (tiếng Việt)
-├── GUIDE-ACTIVITY-1.md              ← tài liệu hướng dẫn này (tiếng Anh)
-├── MEDBOOK.md                       ← tài liệu hệ thống MedBook (chạy ứng dụng, API, kiến trúc)
-├── context/
-│   ├── yeu-cau-chuc-nang-moi.md     ← yêu cầu ban đầu của tính năng danh sách chờ
-│   └── boi-canh-chung/              ← hệ thống MedBook hiện tại (chỉ đọc)
-├── bai-nop/                         ← bài nộp
-│   ├── day2/                        ← ĐẦU VÀO: tài liệu hỗ trợ từ Buổi 2 (bản thiết kế kiến trúc…)
-│   └── day3/activity1-dev/          ← ĐẦU RA: Development Package của Hoạt động 1
-├── src/ public/ tests/ doc/ …       ← mã nguồn MedBook (chưa có danh sách chờ)
-├── .specify/ .claude/skills/        ← Spec-Kit (sao chép từ Buổi 2 hoặc tạo ở Phụ lục A)
-└── specs/001-waiting-list/          ← ĐẦU VÀO: Specification Package từ Buổi 2
+hust-medbook-speckit-n24/                ← thư mục gốc của repo git
+└── medbook/                             ← THƯ MỤC GỐC DỰ ÁN MedBook (mở terminal & Claude Code tại đây)
+    ├── README.md                        ← giới thiệu repo
+    ├── HUONG-DAN-ACTIVITY-1.md          ← tài liệu hướng dẫn này
+    ├── MEDBOOK.md                       ← tài liệu hệ thống MedBook (chạy ứng dụng, API, kiến trúc)
+    ├── context/
+    │   ├── yeu-cau-chuc-nang-moi.md     ← yêu cầu ban đầu của tính năng danh sách chờ
+    │   └── boi-canh-chung/              ← hệ thống MedBook hiện tại (chỉ đọc)
+    ├── doc/                             ← tài liệu kỹ thuật MedBook (ADR, data model, backend flows…)
+    ├── src/ public/ tests/              ← mã nguồn MedBook (chưa có danh sách chờ)
+    ├── server.js, package.json, package-lock.json
+    ├── docker-compose.yml, Dockerfile
+    ├── bai-nop/                         ← bài nộp
+    │   ├── day2/                        ← ĐẦU VÀO: sản phẩm Buổi 2 (WB-2) của nhóm
+    │   │   ├── act1-requirement-package/     ← Requirement Package (BusinessProblem, BusinessRules, UserStories, AcceptanceCriteria, PrioritizedBacklog, RequirementReview)
+    │   │   └── act2-architecture-blueprint/  ← Architecture Blueprint (README = chỉ mục; 00-DesignContext … 10-RequirementTraceability)
+    │   └── day3/activity1-dev/          ← ĐẦU RA: Development Package của Hoạt động 1 (tạo ở Bước 0.1)
+    │   — các mục dưới đây CHƯA có, sẽ tạo ở Bước 0.1 / Phụ lục A —
+    ├── .specify/ .claude/skills/        ← Spec-Kit (sao chép từ Buổi 2 hoặc tạo ở Phụ lục A)
+    └── specs/001-waiting-list/          ← ĐẦU VÀO: Specification Package (spec, plan, tasks…)
 ```
 
 ## 3. Đầu vào của Hoạt động 1
@@ -87,27 +93,29 @@ medbook-day3-activity1-dev/
 
 | Đầu vào                                                                                | Vị trí trong repo                                                                                                                                                                                                                                    |
 | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Bộ tài liệu đặc tả sẵn sàng cho AI sử dụng (AI-Ready Specification Package)** | `specs/001-waiting-list/spec.md` (user story — câu chuyện người dùng, FR — yêu cầu chức năng, AC — tiêu chí chấp nhận theo Given-When-Then, mục Clarifications — các nội dung đã làm rõ), `specs/001-waiting-list/checklists/` |
-| **Bản thiết kế kiến trúc (Architecture Blueprint)**                                  | `bai-nop/day2/04-architecture-blueprint.md`, `specs/001-waiting-list/plan.md`, `research.md`                                                                                                                                                           |
+| **Bộ tài liệu đặc tả sẵn sàng cho AI sử dụng (AI-Ready Specification Package)** | `specs/001-waiting-list/spec.md` (user story — câu chuyện người dùng, FR — yêu cầu chức năng, AC — tiêu chí chấp nhận theo Given-When-Then, mục Clarifications — các nội dung đã làm rõ), `specs/001-waiting-list/checklists/`; nguồn gốc: `bai-nop/day2/act1-requirement-package/` (`UserStories.md`, `AcceptanceCriteria.md`, `PrioritizedBacklog.md`) |
+| **Bản thiết kế kiến trúc (Architecture Blueprint)**                                  | `bai-nop/day2/act2-architecture-blueprint/` (`03-ArchitectureDecision.md`, `04-ComponentDesign.md`, `05-InteractionFlow.md`, `06-ApiEventCatalogue.md`, `09-SecurityReliabilityReview.md`), `specs/001-waiting-list/plan.md`, `research.md`               |
 | **Mã nguồn và mô-đun hiện có (Existing Source Code & Modules)**                    | `src/`, `public/`, `tests/api.test.js`, `doc/backend-flows.md`, `context/boi-canh-chung/06-thanh-phan-va-luong.md`                                                                                                                                     |
-| **Mô hình dữ liệu và API (Data Model & APIs)**                                       | `specs/001-waiting-list/data-model.md`, `contracts/`, `doc/data-model.md`, `context/boi-canh-chung/04-du-lieu.md`, `05-api.md`                                                                                                                         |
-| **Quy tắc nghiệp vụ và ràng buộc (Business Rules & Constraints)**                   | `.specify/memory/constitution.md`, `context/boi-canh-chung/02-quy-tac-nghiep-vu.md`, `10-nguyen-tac-va-rang-buoc.md`                                                                                                                                   |
+| **Mô hình dữ liệu và API (Data Model & APIs)**                                       | `specs/001-waiting-list/data-model.md`, `contracts/`, `bai-nop/day2/act2-architecture-blueprint/07-DataModel.md`, `08-StateTransition.md`, `doc/data-model.md`, `context/boi-canh-chung/04-du-lieu.md`, `05-api.md`                                   |
+| **Quy tắc nghiệp vụ và ràng buộc (Business Rules & Constraints)**                   | `.specify/memory/constitution.md`, `bai-nop/day2/act1-requirement-package/BusinessRules.md`, `context/boi-canh-chung/02-quy-tac-nghiep-vu.md`, `10-nguyen-tac-va-rang-buoc.md`                                                                         |
 
 ## 4. Bước 0 — Thiết lập môi trường
 
 ### 0.1 Sao chép Specification Package từ Buổi 2
 
-Sao chép từ thư mục làm việc của nhóm bạn ở Buổi 2 (thư mục `medbook/` trong repo cũ của khóa học) vào thư mục gốc của repo này:
+Sao chép từ thư mục làm việc của nhóm bạn ở Buổi 2 (thư mục `medbook/` trong repo cũ của khóa học) vào thư mục gốc dự án `hust-medbook-speckit-n24/medbook/` (chạy các lệnh dưới đây tại đó):
 
 ```bash
-DAY2=../MedBook-SpecKit-Course/medbook     # ← thay bằng thư mục làm việc của nhóm bạn ở Buổi 2
+DAY2=../../MedBook-SpecKit-Course/medbook  # ← thay bằng thư mục làm việc của nhóm bạn ở Buổi 2
 cp -R "$DAY2/.specify" "$DAY2/.claude" "$DAY2/specs" .
-cp -R "$DAY2/bai-nop/day2/." bai-nop/day2/
+mkdir -p bai-nop/day3/activity1-dev
+# bai-nop/day2/ đã có sẵn sản phẩm WB-2 của nhóm (act1-requirement-package/, act2-architecture-blueprint/) — không cần sao chép
 git add -A && git commit -m "chore: import Specification Package from Session 2"
 ```
 
 - Sau khi đã sao chép `.specify/`, **KHÔNG** chạy lại `specify init --force` (lệnh này có thể ghi đè các mẫu tài liệu, bao gồm `constitution.md`). Nếu thiếu `.claude/skills/speckit-*`, hãy sao lưu `.specify/memory/constitution.md` trước, sau đó chạy `specify init --here --integration claude --script sh --force` và sao chép lại tệp constitution đã sao lưu.
 - **Chưa có Specification Package** (vắng buổi học trước, làm lại từ đầu…) → thực hiện **[Phụ lục A](#appendix-a--no-specification-package-yet-fast-track-the-session-2-part)** trước, rồi quay lại đây.
+- Sản phẩm WB-2 của nhóm đã được tích hợp vào `bai-nop/day2/act1-requirement-package/` và `bai-nop/day2/act2-architecture-blueprint/`, nhưng **chưa có** `.specify/`, `.claude/` và `specs/001-waiting-list/` → thực hiện Phụ lục A, dùng hai gói này làm nguồn cho `/speckit-specify` và `/speckit-plan`.
 
 **👤 Kiểm tra đầu vào:** có tệp `specs/001-waiting-list/spec.md` (không còn mục `[NEEDS CLARIFICATION]` — cần làm rõ), cùng với `plan.md`, `data-model.md`, `contracts/`, `checklists/` và `.specify/memory/constitution.md`.
 
@@ -132,7 +140,7 @@ git checkout -b feature/waitlist   # Spec-Kit không tạo nhánh; bước 5 rà
 claude                             # nhập "/" → bạn sẽ thấy các lệnh speckit-*
 ```
 
-Không thấy các lệnh `speckit-*`: thoát Claude Code, kiểm tra thư mục `.claude/skills/` có tồn tại không, rồi mở lại `claude` tại thư mục gốc của repo.
+Không thấy các lệnh `speckit-*`: thoát Claude Code, kiểm tra thư mục `.claude/skills/` có tồn tại không, rồi mở lại `claude` tại thư mục `hust-medbook-speckit-n24/medbook/`.
 
 ## 5. Các bước thực hiện và gợi ý viết prompt
 
@@ -480,7 +488,7 @@ Trả lời ngắn gọn ở cuối `quality-gate.md` hoặc trong buổi thảo
 
 Chỉ dành cho các nhóm **chưa có** kết quả làm việc ở Buổi 2. Đây là cách rút gọn tối thiểu để có `spec.md`, `plan.md` và `tasks.md` đủ tốt cho Hoạt động 1; các bước rà soát tài liệu của Buổi 2 được bỏ qua.
 
-**A.0 Khởi tạo Spec-Kit** (tại thư mục gốc của repo này, trên nhánh `main`):
+**A.0 Khởi tạo Spec-Kit** (tại thư mục `hust-medbook-speckit-n24/medbook/`, trên nhánh `main`):
 
 ```bash
 specify check
@@ -495,7 +503,7 @@ git add -A && git commit -m "chore: specify init"
 - **Nguồn:** `context/boi-canh-chung/10-nguyen-tac-va-rang-buoc.md`.
 - Yêu cầu **đầy đủ 8 nguyên tắc I–VIII** — tóm tắt từng nguyên tắc bằng một cụm từ ngắn trong prompt để AI không bỏ sót nguyên tắc nào.
 - Bổ sung các **ràng buộc kỹ thuật bổ sung** từ tệp nguồn (phiên bản Node/Express/PostgreSQL, frontend thuần, thông báo lỗi bằng tiếng Việt không làm lộ SQL, seed dữ liệu có thể chạy lại, kiểm tra quyền sở hữu ở tầng service…).
-- Nêu **phiên bản** (1.0.0) và yêu cầu AI bỏ qua các nội dung dẫn chiếu đến thư mục WB-2 (thư mục này không tồn tại trong repo).
+- Nêu **phiên bản** (1.0.0) và yêu cầu AI bỏ qua các nội dung dẫn chiếu đến đề bài WB-2 (`de-bai/…` — không có trong repo); sản phẩm WB-2 của nhóm nằm ở `bai-nop/day2/`.
 
 **A.2 Specify (Đặc tả)** — `/speckit-specify <description>` → `specs/001-waiting-list/spec.md`. Lệnh có thể dừng lại để hỏi tối đa 3 câu hỏi: hãy đọc các câu hỏi thực tế và trả lời theo quyết định của nhóm (định dạng `Q1: B, Q2: …`).
 
@@ -505,6 +513,7 @@ git add -A && git commit -m "chore: specify init"
 - Nêu tên các **vai trò** người dùng.
 - Yêu cầu **≥ 3 user story** + các AC theo **Given-When-Then** (Cho trước — Khi — Thì), bao phủ luồng thuận lợi và các trường hợp biên — liệt kê những trường hợp biên mà nhóm muốn có.
 - Ràng buộc: giữ nguyên hành vi hiện có, tuân thủ constitution. Không bàn về công nghệ (specify chỉ mô tả "cái gì / tại sao").
+- **Nguồn đã có:** Requirement Package của nhóm ở `bai-nop/day2/act1-requirement-package/` — chỉ định AI đọc `UserStories.md`, `AcceptanceCriteria.md`, `BusinessRules.md`, `PrioritizedBacklog.md` (và `RequirementReview.md` để biết các gap) làm cơ sở cho user story/AC; các BR ở trạng thái `Proposed` vẫn phải được nhóm xác nhận ở bước Clarify.
 
 **A.3 Clarify (Làm rõ)** — `/speckit-clarify` → mục `## Clarifications` trong `spec.md`.
 
@@ -523,6 +532,7 @@ git add -A && git commit -m "chore: specify init"
 - Nhóm bạn **chọn** một phương án, giải thích lý do loại các phương án còn lại và nêu rõ **khi nào cần thay đổi lựa chọn này**.
 - Những ràng buộc thiết kế nên nêu: offer (đề nghị đặt lịch) là một thực thể riêng; engine chạy sau khi commit giao dịch, bên ngoài transaction của thành phần gọi nó; không lưu trạng thái trong bộ nhớ (in-memory state); engine chỉ gọi xuống các repository.
 - Liệt kê các tài liệu/sản phẩm cần tạo; **không sửa các endpoint hiện có**.
+- **Nguồn đã có:** Architecture Blueprint ở `bai-nop/day2/act2-architecture-blueprint/` (đã chọn **Option B** trong `03-ArchitectureDecision.md`) — chỉ định AI dùng `02`/`03` cho `research.md`, `04`–`08` cho `plan.md`/`data-model.md`/`contracts/`, `09` cho rủi ro; không chọn lại phương án khác trừ khi nhóm quyết định.
 
 **A.5 Checklist (Danh sách kiểm tra)** — `/speckit-checklist <description>` → `specs/001-waiting-list/checklists/<name>.md` (được rà soát ở bước 2.1).
 
@@ -531,4 +541,4 @@ git add -A && git commit -m "chore: specify init"
 - Nêu rõ đây là checklist về **chất lượng yêu cầu** (đầy đủ, rõ ràng, nhất quán, đo lường được) — không phải kiểm tra mã nguồn.
 - Nêu các **khu vực có rủi ro** cần xem xét: quy tắc lựa chọn ứng viên, vòng đời của offer (các trạng thái của đề nghị đặt lịch), xử lý đồng thời, thông báo, quyền sở hữu dữ liệu.
 
-Hoàn thành: `git add -A && git commit -m "spec package (fast track)"`, sau đó quay lại [Bước 0.3](#03-run-the-medbook-baseline). Trong trường hợp này, `bai-nop/day2/` vẫn để trống; các prompt cần bản thiết kế kiến trúc nên chỉ định cho AI đọc `plan.md`/`research.md`.
+Hoàn thành: `git add -A && git commit -m "spec package (fast track)"`, sau đó quay lại [Bước 0.3](#03-run-the-medbook-baseline). Các prompt cần bản thiết kế kiến trúc nên chỉ định cho AI đọc `bai-nop/day2/act2-architecture-blueprint/` cùng `plan.md`/`research.md`.
