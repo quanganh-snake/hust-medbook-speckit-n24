@@ -47,6 +47,11 @@ async function sql(text, params = []) {
   return result.rows;
 }
 
+/** Làm mới CSDL giữa các lần lặp trong cùng một test. */
+async function resetDatabase() {
+  await migrateAndSeed({ reset: true });
+}
+
 /** Slot theo ngày giờ Việt Nam: `days` ngày sau hôm nay (UTC+7). */
 async function createSlot({ doctorId, days = 1, start = "10:00", end = "10:30", status = "available" }) {
   const rows = await sql(
@@ -117,6 +122,7 @@ module.exports = {
   useTestServer,
   api,
   sql,
+  resetDatabase,
   createSlot,
   createSlotInMinutes,
   bookDirectly,

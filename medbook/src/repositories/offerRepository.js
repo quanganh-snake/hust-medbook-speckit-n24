@@ -113,6 +113,115 @@ async function createOffer(client, { roundId, slotId, entryId, patientId, respon
   return result.rows[0];
 }
 
+/** Đọc không khóa để biết slot cần khóa trước (thứ tự khóa slot → đề xuất, research R-07). */
+async function findOfferRef(id) {
+  const rows = await query(
+    `select id, slot_id as "slotId", patient_id as "patientId" from offers where id = $1`,
+    [id],
+  );
+  return rows[0] || null;
+}
+
+/** `isExpired` dùng đồng hồ CSDL — chấp nhận đúng lúc hết hạn vẫn bị từ chối (BR-14). */
+async function findOfferForUpdate(client, id) {
+  const result = await client.query(
+    `select id, round_id as "roundId", slot_id as "slotId", entry_id as "entryId",
+       patient_id as "patientId", status, expires_at <= now() as "isExpired"
+     from offers where id = $1 for update`,
+    [id],
+  );
+  return result.rows[0] || null;
+}
+
+/** Kết thúc một đề xuất đang chờ; không còn `pending` thì không đổi gì và trả null. */
+async function endOffer(client, id, status, { endReason = null, appointmentId = null } = {}) {
+  const result = await client.query(
+    `update offers
+     set status = $2, ended_at = now(), end_reason = $3, appointment_id = $4
+     where id = $1 and status = 'pending'
+     returning id, patient_id as "patientId"`,
+    [id, status, endReason, appointmentId],
+  );
+  return result.rows[0] || null;
+}
+
+/** BR-27: slot đang giữ bị chặn ⇒ hủy đề xuất đang chờ của vòng. */
+async function cancelPendingInRound(client, roundId, endReason) {
+  const result = await client.query(
+    `update offers
+     set status = 'cancelled', ended_at = now(), end_reason = $2
+     where round_id = $1 and status = 'pending'
+     returning id, patient_id as "patientId"`,
+    [roundId, endReason],
+  );
+  return result.rows;
+}
+
+function offerSelect(where) {
+  return `
+    select
+      o.id,
+      o.slot_id as "slotId",
+      to_char(s.date, 'YYYY-MM-DD') as date,
+      to_char(s.start_time, 'HH24:MI') as "startTime",
+      to_char(s.end_time, 'HH24:MI') as "endTime",
+      d.name as "doctorName",
+      d.room,
+      sp.name as specialization,
+      o.patient_id as "patientId",
+      p.name as "patientName",
+      o.entry_id as "entryId",
+      o.status,
+      o.sent_at as "sentAt",
+      o.expires_at as "expiresAt",
+      o.ended_at as "endedAt",
+      o.end_reason as "endReason"
+    from offers o
+    join slots s on s.id = o.slot_id
+    join doctors d on d.id = s.doctor_id
+    join specializations sp on sp.id = d.specialization_id
+    join patients p on p.id = o.patient_id
+    ${where}
+  `;
+}
+
+/** API-07: đề xuất cho staff, hạn gần nhất trước. */
+async function listForStaff(status) {
+  return query(`${offerSelect("where o.status = $1")} order by o.expires_at, o.id`, [status]);
+}
+
+/** MyOffer (BR-21): không có bệnh nhân, mục chờ, vị trí hàng chờ, ưu tiên. */
+function toMyOffer(row) {
+  return {
+    id: row.id,
+    date: row.date,
+    startTime: row.startTime,
+    endTime: row.endTime,
+    doctorName: row.doctorName,
+    specialization: row.specialization,
+    room: row.room,
+    status: row.status,
+    expiresAt: row.expiresAt,
+    endReason: row.endReason,
+  };
+}
+
+async function listByPatient(patientId, status = null) {
+  const params = [patientId];
+  let where = "where o.patient_id = $1";
+  if (status) {
+    params.push(status);
+    where += " and o.status = $2";
+  }
+  const rows = await query(`${offerSelect(where)} order by o.sent_at desc, o.id desc`, params);
+  return rows.map(toMyOffer);
+}
+
+async function findMyOffer(id) {
+  const rows = await query(offerSelect("where o.id = $1"), [id]);
+  return rows[0] ? toMyOffer(rows[0]) : null;
+}
+
 module.exports = {
   openRound,
   findOpenRoundForUpdate,
@@ -121,4 +230,11 @@ module.exports = {
   listSlotsNeedingOffer,
   findCandidate,
   createOffer,
+  findOfferRef,
+  findOfferForUpdate,
+  endOffer,
+  cancelPendingInRound,
+  listForStaff,
+  listByPatient,
+  findMyOffer,
 };

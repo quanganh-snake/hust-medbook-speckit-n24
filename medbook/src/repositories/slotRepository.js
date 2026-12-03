@@ -120,20 +120,6 @@ async function updateTimesAndStatus(client, { id, startTime, endTime, status }) 
   );
 }
 
-async function updateSlot({ id, startTime, endTime, status }) {
-  const rows = await query(
-    `update slots
-     set
-       start_time = coalesce($2, start_time),
-       end_time = coalesce($3, end_time),
-       status = coalesce($4, status)
-     where id = $1
-     returning id`,
-    [id, startTime || null, endTime || null, status || null],
-  );
-  return rows[0] ? findDetailedById(rows[0].id) : null;
-}
-
 module.exports = {
   slotSelect,
   listAvailable,
@@ -143,7 +129,6 @@ module.exports = {
   findDetailedById,
   findForUpdate,
   updateStatus,
-  updateSlot,
   SLOT_START_AT,
   findForUpdateWithContext,
   hasLeadTime,

@@ -7,6 +7,11 @@ const authRoutes = require("./src/routes/auth.routes");
 const doctorRoutes = require("./src/routes/doctors.routes");
 const appointmentRoutes = require("./src/routes/appointments.routes");
 const waitlistRoutes = require("./src/routes/waitlist.routes");
+const offerRoutes = require("./src/routes/offers.routes");
+const notificationRoutes = require("./src/routes/notifications.routes");
+const config = require("./src/config");
+const offerEngine = require("./src/services/offerEngine");
+const { onWork } = require("./src/events/waitlistBus");
 
 const PORT = Number(process.env.PORT || 4300);
 
@@ -28,6 +33,8 @@ app.use("/api", authRoutes);
 app.use("/api", doctorRoutes);
 app.use("/api", appointmentRoutes);
 app.use("/api", waitlistRoutes);
+app.use("/api", offerRoutes);
+app.use("/api", notificationRoutes);
 
 app.use("/api", (req, res) => {
   res.status(404).json({ error: "Không tìm thấy API" });
@@ -51,6 +58,10 @@ async function migrateAndSeed(options = {}) {
 async function start() {
   await waitForDatabase();
   await migrateAndSeed();
+  if (config.waitlistEngineEnabled) {
+    // EV-03: có việc mới sau commit ⇒ chạy Offer Engine ngay (test không gọi start(), tự gọi tick()).
+    onWork(() => offerEngine.tick().catch((error) => console.error("[offerEngine]", error)));
+  }
   app.listen(PORT, () => {
     console.log(`MedBook đang chạy tại http://localhost:${PORT}`);
   });

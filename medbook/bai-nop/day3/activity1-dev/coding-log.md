@@ -59,3 +59,50 @@ AC có test sau Batch 1: AC-01.1–01.5, AC-05.1, 05.2, AC-09.2, AC-02.1, 02.2, 
 ### Developer decisions
 
 Chấp nhận cả 8 quyết định B1-1…B1-8; cho phép commit Batch 1 và làm tiếp Batch 2. — Tống Bá Quang Anh — 2026-12-03
+
+## Batch 2 — Hook sau commit, chấp nhận / từ chối, xung đột, đồng thời
+
+**Ngày:** 2026-12-03 · **Lệnh:** `/speckit-implement` (Batch 2 theo `task-plan.md` §6)
+
+### Task hoàn thành
+
+| Task | Kết quả |
+| --- | --- |
+| T023 | `appointmentService.cancelAppointment`: trong giao dịch cũ, có người chờ cùng chuyên khoa ⇒ slot giữ `booked` + vòng `open` + `slot_events(hold=true)`; không có ⇒ slot `available` + `slot_events(hold=false)`; chế độ xả ⇒ hành vi cũ; sau commit phát `waitlist:work`. Response không đổi |
+| T024 | `slotService.updateSlot` viết lại trong giao dịch + khóa slot (đóng HT-GAP-10). Slot đang giữ: chặn ⇒ hủy đề xuất (`slot_unavailable`) + vòng `stopped` + báo bệnh nhân; mở lại / đổi giờ ⇒ 409. Mở lại slot bị chặn ⇒ như T023 (`slot_reopened`). Thông báo lỗi cũ giữ nguyên |
+| T025 | `server.js start()`: đăng ký `waitlist:work → offerEngine.tick()` khi engine bật |
+| T026–T028 | `offerService.listMine`, `notificationService.listMine`; API-11 (`offers.routes.js`), API-14 (`notifications.routes.js`) |
+| T029–T032 | `offerService.accept` (khóa slot → đề xuất, đồng hồ CSDL, trùng giờ ⇒ `cancelled/conflict`, quá hạn ⇒ `expired`, hợp lệ ⇒ lịch `booked` + đề xuất `accepted` + mục chờ `scheduled` + vòng `filled` + thông báo bệnh nhân / staff / bác sĩ); API-12 |
+| T033, T034 | `offerService.decline` + API-13 |
+| T038, T039 | `offerService.listForStaff` + API-07 |
+
+**Dọn dẹp:** xóa `slotRepository.updateSlot` (bản cũ không giao dịch) — không còn nơi gọi sau T024.
+
+### Quyết định AI đã đưa ra khi code (cần Human xem)
+
+| # | Quyết định | Lý do / nguồn |
+| --- | --- | --- |
+| B2-1 | Logic "giữ slot hay trả slot" (≈ 10 dòng) **lặp lại** trong `appointmentService.releaseToWaitlist` và `slotService.updateSlot` | Constitution III cấm service gọi service; chưa có tầng dùng chung. Ứng viên TECH DEBT cho review |
+| B2-2 | Chấp nhận / từ chối một đề xuất đã quá hạn mà sweeper chưa đánh dấu: đánh dấu `expired` + báo bệnh nhân, **commit**, rồi trả 409 "Đề xuất đã hết hạn" và đánh thức engine | T031; AC-11.4 — người tiếp theo được mời ngay, không chờ sweeper |
+| B2-3 | `accept` kiểm tra hình thức khám (400) **trước** quyền sở hữu (404) | Không lộ thông tin: 400 không cho biết đề xuất có tồn tại hay không |
+| B2-4 | `PUT /api/slots/:id` với slot đang giữ: `{status:"booked"}` ⇒ dừng vòng; có đổi giờ (kể cả kèm `booked`) hoặc `available` ⇒ 409; body rỗng ⇒ không đổi gì, 200 | BR-27, AC-02.11 không nói tới body rỗng — chọn hành vi an toàn |
+| B2-5 | Kiểm tra quá hạn dùng `now()` của giao dịch (đồng hồ CSDL), cùng nguồn với engine | Khóa slot → đề xuất bảo đảm chỉ một bên thắng; sai lệch tối đa = thời gian chờ khóa (mili giây) |
+| B2-6 | API-07 nhận `?status=` (mặc định `pending`), trạng thái lạ ⇒ 400 "Trạng thái đề xuất không hợp lệ"; API-11 tương tự (mặc định: mọi trạng thái) | contracts/api.md chỉ ghi `status=pending`; ghi vào `api-specification.md` Bước 6.2 |
+| B2-7 | Thông báo `slot_filled` cho bác sĩ / staff không chứa tên bệnh nhân | contracts/events.md §5 + BR-21 |
+
+### Kết quả kiểm tra
+
+```text
+DATABASE_URL=…/medbook_test npm test   → # tests 55  # pass 55  # fail 0   (chạy lại 3 lần: 55/55 cả 3 lần)
+npm run lint                           → không lỗi
+```
+
+Test mới (19): HT-API-16 giữ / không giữ slot, AC-02.4, 02.9, 02.11, AC-10.1/10.2, AC-11.1–11.10 (AC-11.8 ba request đồng thời; AC-11.9 lặp 5 lần chấp nhận sát hạn song song với `tick()`), AC-12.1 (= AC-03.1), AC-12.2 (= AC-03.8), AC-04.1, AC-04.2. 14 test cũ và 5 test legacy-rules vẫn xanh ⇒ HT-API-11 / 16 không đổi hành vi khi không có danh sách chờ.
+
+### Vấn đề gặp & xử lý
+
+- Không có test đỏ ở đợt này. Rủi ro còn lại: AC-11.9 là test không tất định (thắng thua tùy thời điểm) — test kiểm cả hai nhánh, chỉ khẳng định bất biến "đúng một kết quả, ≤ 1 lịch hoạt động".
+
+### Developer decisions
+
+Chấp nhận B2-1…B2-7, commit Batch 2 và tiếp tục Batch 3. — Tống Bá Quang Anh — 2026-12-03

@@ -12,6 +12,7 @@ const {
   useTestServer,
   api,
   sql,
+  resetDatabase,
   createSlot,
   createSlotInMinutes,
   bookDirectly,
@@ -315,4 +316,365 @@ test("AC-02.10: a patient who declined in this round is not offered the slot aga
       [PATIENTS.nam, "pending"],
     ],
   );
+});
+
+/* ─────────────  Batch 2 — luồng thật qua API hủy / mở lại / chấp nhận / từ chối  ───────────── */
+
+/**
+ * Dữ liệu chung: Huy (Khẩn), Nam (Cao) chờ Tim mạch; Linh có lịch ở S (BS Tuấn, ngày mai 10:00).
+ * Linh hủy qua API ⇒ S được giữ; tick ⇒ đề xuất cho Huy.
+ */
+async function heldOfferForHuy() {
+  await addEntry({ patientId: PATIENTS.huy, priority: 1 });
+  await addEntry({ patientId: PATIENTS.nam, priority: 2 });
+  const slotId = await createSlot({ doctorId: DOCTORS.tuan });
+  const appointmentId = await bookDirectly(PATIENTS.linh, slotId);
+  const cancel = await api(USERS.linh, `/api/appointments/${appointmentId}/cancel`, { method: "POST", body: {} });
+  assert.equal(cancel.status, 200);
+  await offerEngine.tick();
+  const [offer] = await offersOfSlot(slotId);
+  return { slotId, offerId: offer.id };
+}
+
+async function activeAppointmentsOnSlot(slotId) {
+  return sql(
+    "select patient_id as \"patientId\", type, status from appointments where slot_id = $1 and status in ('booked', 'confirmed')",
+    [slotId],
+  );
+}
+
+test("HT-API-16 / AC-02.1: cancelling with people waiting holds the slot in the same transaction", async () => {
+  await addEntry({ patientId: PATIENTS.huy, priority: 1 });
+  const slotId = await createSlot({ doctorId: DOCTORS.tuan });
+  const appointmentId = await bookDirectly(PATIENTS.linh, slotId);
+
+  const { status, body } = await api(USERS.linh, `/api/appointments/${appointmentId}/cancel`, { method: "POST", body: {} });
+  assert.equal(status, 200);
+  assert.equal(body.data.status, "cancelled");
+  assert.equal(await slotStatus(slotId), "booked");
+  const events = await sql("select source, hold_applied, round_id from slot_events where slot_id = $1", [slotId]);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].source, "appointment_cancelled");
+  assert.equal(events[0].hold_applied, true);
+
+  // Trước khi engine chạy, đặt thường vẫn không chen vào được (AC-02.9).
+  const booking = await api(USERS.nam, "/api/appointments", { method: "POST", body: { slotId, type: "in_person" } });
+  assert.equal(booking.status, 409);
+  assert.equal(booking.body.error, "Khung giờ đã được đặt");
+
+  await offerEngine.tick();
+  assert.deepEqual((await offersOfSlot(slotId)).map((offer) => offer.patientId), [PATIENTS.huy]);
+});
+
+test("HT-API-16: cancelling without anyone waiting keeps the old behaviour", async () => {
+  const slotId = await createSlot({ doctorId: DOCTORS.tuan });
+  const appointmentId = await bookDirectly(PATIENTS.linh, slotId);
+  const { status } = await api(USERS.linh, `/api/appointments/${appointmentId}/cancel`, { method: "POST", body: {} });
+  assert.equal(status, 200);
+  assert.equal(await slotStatus(slotId), "available");
+  const events = await sql("select hold_applied from slot_events where slot_id = $1", [slotId]);
+  assert.deepEqual(events.map((event) => event.hold_applied), [false]);
+});
+
+test("AC-02.4: reopening a blocked slot starts a round; adding a new slot does not", async () => {
+  await addEntry({ patientId: PATIENTS.huy, priority: 1 });
+  const slotId = await createSlot({ doctorId: DOCTORS.tuan, status: "booked" });
+
+  const reopen = await api(USERS.staff, `/api/slots/${slotId}`, { method: "PUT", body: { status: "available" } });
+  assert.equal(reopen.status, 200);
+  assert.equal(reopen.body.data.status, "booked");
+  await offerEngine.tick();
+  assert.deepEqual((await offersOfSlot(slotId)).map((offer) => offer.patientId), [PATIENTS.huy]);
+
+  const tomorrow = (await sql("select to_char((now() at time zone 'Asia/Ho_Chi_Minh')::date + 1, 'YYYY-MM-DD') as d"))[0].d;
+  const created = await api(USERS.staff, "/api/slots", {
+    method: "POST",
+    body: { doctorId: DOCTORS.tuan, date: tomorrow, startTime: "16:00", endTime: "16:30" },
+  });
+  assert.equal(created.status, 201);
+  await offerEngine.tick();
+  assert.equal((await offersOfSlot(created.body.data.id)).length, 0);
+  assert.equal(await slotStatus(created.body.data.id), "available");
+});
+
+test("AC-02.9: a regular booking cannot take a slot held for the waiting list", async () => {
+  const { slotId } = await heldOfferForHuy();
+  const { status, body } = await api(USERS.nam, "/api/appointments", { method: "POST", body: { slotId, type: "online" } });
+  assert.equal(status, 409);
+  assert.equal(body.error, "Khung giờ đã được đặt");
+  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
+});
+
+test("AC-02.11: blocking a held slot cancels the offer; reopening or retiming is refused", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+
+  for (const change of [{ status: "available" }, { startTime: "10:15" }, { endTime: "11:00", status: "booked" }]) {
+    const { status, body } = await api(USERS.staff, `/api/slots/${slotId}`, { method: "PUT", body: change });
+    assert.equal(status, 409, JSON.stringify(change));
+    assert.equal(body.error, "Khung giờ đang được giữ cho danh sách chờ");
+  }
+  assert.equal((await offersOfSlot(slotId))[0].status, "pending");
+
+  const block = await api(USERS.staff, `/api/slots/${slotId}`, { method: "PUT", body: { status: "booked" } });
+  assert.equal(block.status, 200);
+  const rows = await sql("select status, end_reason from offers where id = $1", [offerId]);
+  assert.deepEqual([rows[0].status, rows[0].end_reason], ["cancelled", "slot_unavailable"]);
+  const rounds = await sql("select status from offer_rounds where slot_id = $1", [slotId]);
+  assert.deepEqual(rounds.map((round) => round.status), ["stopped"]);
+  const notes = await sql("select 1 from notifications where recipient_user_id = $1 and type = 'offer_cancelled'", [USERS.huy]);
+  assert.equal(notes.length, 1);
+
+  await offerEngine.tick();
+  assert.equal((await offersOfSlot(slotId)).length, 1, "vòng đã dừng thì không mời người khác");
+  assert.equal(await slotStatus(slotId), "booked");
+});
+
+test("AC-10.1 / AC-10.2: patients see only their own offers, without queue data", async () => {
+  await heldOfferForHuy();
+
+  const mine = await api(USERS.huy, "/api/my-offers");
+  assert.equal(mine.status, 200);
+  assert.equal(mine.body.data.length, 1);
+  const offer = mine.body.data[0];
+  assert.deepEqual(
+    Object.keys(offer).sort(),
+    ["date", "doctorName", "endReason", "endTime", "expiresAt", "id", "room", "specialization", "startTime", "status"],
+  );
+  assert.equal(offer.status, "pending");
+  assert.equal(offer.startTime, "10:00");
+
+  const notes = await api(USERS.huy, "/api/notifications");
+  assert.deepEqual(notes.body.data.map((note) => note.type), ["offer_created"]);
+
+  const other = await api(USERS.nam, "/api/my-offers");
+  assert.deepEqual(other.body.data, []);
+  const otherNotes = await api(USERS.nam, "/api/notifications");
+  assert.deepEqual(otherNotes.body.data, []);
+  assert.equal((await api(USERS.staff, "/api/my-offers")).status, 403);
+});
+
+test("AC-11.1: accepting online books the slot and notifies patient, staff and doctor", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+
+  const { status, body } = await api(USERS.huy, `/api/offers/${offerId}/accept`, { method: "POST", body: { type: "online" } });
+  assert.equal(status, 200);
+  assert.equal(body.data.offer.status, "accepted");
+  assert.equal(body.data.appointment.status, "booked");
+  assert.equal(body.data.appointment.type, "online");
+  assert.equal(body.data.appointment.slotId, slotId);
+
+  assert.deepEqual(await activeAppointmentsOnSlot(slotId), [{ patientId: PATIENTS.huy, type: "online", status: "booked" }]);
+  const entry = await sql("select status from waitlist_entries where patient_id = $1", [PATIENTS.huy]);
+  assert.equal(entry[0].status, "scheduled");
+  const rounds = await sql("select status from offer_rounds where slot_id = $1", [slotId]);
+  assert.deepEqual(rounds.map((round) => round.status), ["filled"]);
+
+  const huyNotes = await api(USERS.huy, "/api/notifications");
+  assert.deepEqual(huyNotes.body.data.map((note) => note.type), ["offer_accepted", "offer_created"]);
+  const staffNotes = await api(USERS.staff, "/api/notifications");
+  assert.ok(staffNotes.body.data.some((note) => note.type === "slot_filled" && note.slotId === slotId));
+  const doctorNotes = await api(USERS.doctorTuan, "/api/notifications");
+  assert.deepEqual(doctorNotes.body.data.map((note) => note.type), ["slot_filled"]);
+  assert.ok(!doctorNotes.body.data[0].message.includes("Lê Quang Huy"), "không lộ tên bệnh nhân trong thông báo");
+});
+
+test("AC-11.2: an accepted in-person appointment is confirmed through the existing flow", async () => {
+  const { offerId } = await heldOfferForHuy();
+  const accepted = await api(USERS.huy, `/api/offers/${offerId}/accept`, { method: "POST", body: { type: "in_person" } });
+  assert.equal(accepted.status, 200);
+  const appointmentId = accepted.body.data.appointment.id;
+  const confirmed = await api(USERS.staff, `/api/appointments/${appointmentId}/confirm`, { method: "POST", body: {} });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.data.status, "confirmed");
+});
+
+test("AC-11.3: an invalid appointment type is rejected and the offer stays pending", async () => {
+  const { offerId } = await heldOfferForHuy();
+  for (const type of [undefined, "video", ""]) {
+    const { status, body } = await api(USERS.huy, `/api/offers/${offerId}/accept`, { method: "POST", body: { type } });
+    assert.equal(status, 400);
+    assert.equal(body.error, "Hình thức khám không hợp lệ");
+  }
+  assert.equal((await sql("select status from offers where id = $1", [offerId]))[0].status, "pending");
+});
+
+test("AC-11.4: accepting after the deadline fails even before the sweeper marks it", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  await sql("update offers set expires_at = now() - interval '1 second' where id = $1", [offerId]);
+
+  const { status, body } = await api(USERS.huy, `/api/offers/${offerId}/accept`, { method: "POST", body: { type: "online" } });
+  assert.equal(status, 409);
+  assert.equal(body.error, "Đề xuất đã hết hạn");
+  assert.equal((await sql("select status from offers where id = $1", [offerId]))[0].status, "expired");
+  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
+
+  const again = await api(USERS.huy, `/api/offers/${offerId}/accept`, { method: "POST", body: { type: "online" } });
+  assert.equal(again.body.error, "Đề xuất đã hết hạn");
+});
+
+test("AC-11.5 / AC-11.6: accepting a withdrawn or declined offer fails", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  await sql("update offers set status = 'withdrawn', withdraw_reason = 'Bác sĩ đổi lịch', ended_at = now() where id = $1", [offerId]);
+  const withdrawn = await api(USERS.huy, `/api/offers/${offerId}/accept`, { method: "POST", body: { type: "online" } });
+  assert.equal(withdrawn.status, 409);
+  assert.equal(withdrawn.body.error, "Đề xuất không còn hiệu lực");
+
+  await offerEngine.tick();
+  const [, namOffer] = await offersOfSlot(slotId);
+  const declined = await api(USERS.nam, `/api/offers/${namOffer.id}/decline`, { method: "POST", body: {} });
+  assert.equal(declined.status, 200);
+  const late = await api(USERS.nam, `/api/offers/${namOffer.id}/accept`, { method: "POST", body: { type: "online" } });
+  assert.equal(late.status, 409);
+  assert.equal(late.body.error, "Đề xuất không còn hiệu lực");
+  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 0);
+});
+
+test("AC-11.7: a new overlapping appointment cancels the offer and the next patient is invited", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  const other = await createSlot({ doctorId: DOCTORS.mai, start: "10:15", end: "10:45" });
+  await bookDirectly(PATIENTS.huy, other);
+
+  const { status, body } = await api(USERS.huy, `/api/offers/${offerId}/accept`, { method: "POST", body: { type: "online" } });
+  assert.equal(status, 409);
+  assert.equal(body.error, "Bạn đã có lịch hẹn trùng giờ");
+  const rows = await sql("select status, end_reason from offers where id = $1", [offerId]);
+  assert.deepEqual([rows[0].status, rows[0].end_reason], ["cancelled", "conflict"]);
+
+  await offerEngine.tick();
+  const offers = await offersOfSlot(slotId);
+  assert.deepEqual(offers.map((offer) => [offer.patientId, offer.status]), [
+    [PATIENTS.huy, "cancelled"],
+    [PATIENTS.nam, "pending"],
+  ]);
+});
+
+test("AC-11.8: two concurrent accepts produce exactly one appointment", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  const accept = (type) => api(USERS.huy, `/api/offers/${offerId}/accept`, { method: "POST", body: { type } });
+  const results = await Promise.all([accept("online"), accept("in_person"), accept("online")]);
+
+  assert.deepEqual(results.map((result) => result.status).sort(), [200, 409, 409]);
+  for (const result of results.filter((r) => r.status === 409)) {
+    assert.equal(result.body.error, "Đề xuất không còn hiệu lực");
+  }
+  assert.equal((await activeAppointmentsOnSlot(slotId)).length, 1);
+});
+
+test("AC-11.9: accepting right at the deadline while the engine runs gives exactly one outcome", async () => {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await resetDatabase();
+    const { slotId, offerId } = await heldOfferForHuy();
+    await sql("update offers set expires_at = now() + interval '15 milliseconds' where id = $1", [offerId]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const [response] = await Promise.all([
+      api(USERS.huy, `/api/offers/${offerId}/accept`, { method: "POST", body: { type: "online" } }),
+      offerEngine.tick(),
+    ]);
+
+    const offer = (await sql("select status, appointment_id from offers where id = $1", [offerId]))[0];
+    const active = await activeAppointmentsOnSlot(slotId);
+    if (response.status === 200) {
+      assert.equal(offer.status, "accepted");
+      assert.deepEqual(active.map((row) => row.patientId), [PATIENTS.huy]);
+      assert.ok(offer.appointment_id);
+    } else {
+      assert.equal(response.status, 409);
+      assert.equal(response.body.error, "Đề xuất đã hết hạn");
+      assert.equal(offer.status, "expired");
+      assert.ok(active.every((row) => row.patientId !== PATIENTS.huy));
+    }
+    assert.ok(active.length <= 1);
+  }
+});
+
+test("AC-11.10: a patient cannot accept someone else's offer and learns nothing", async () => {
+  const { offerId } = await heldOfferForHuy();
+  const { status, body } = await api(USERS.nam, `/api/offers/${offerId}/accept`, { method: "POST", body: { type: "online" } });
+  assert.equal(status, 404);
+  assert.equal(body.error, "Không tìm thấy đề xuất");
+  const missing = await api(USERS.nam, "/api/offers/99999/accept", { method: "POST", body: { type: "online" } });
+  assert.deepEqual([missing.status, missing.body], [status, body]);
+  assert.equal((await sql("select status from offers where id = $1", [offerId]))[0].status, "pending");
+  assert.equal((await api(USERS.staff, `/api/offers/${offerId}/accept`, { method: "POST", body: { type: "online" } })).status, 403);
+});
+
+test("AC-12.1 / AC-03.1: declining keeps the queue position and invites the next patient", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  const joinedBefore = (await sql("select joined_at from waitlist_entries where patient_id = $1", [PATIENTS.huy]))[0].joined_at;
+
+  const { status, body } = await api(USERS.huy, `/api/offers/${offerId}/decline`, { method: "POST", body: {} });
+  assert.equal(status, 200);
+  assert.equal(body.data.status, "declined");
+  const entry = (await sql("select status, joined_at from waitlist_entries where patient_id = $1", [PATIENTS.huy]))[0];
+  assert.equal(entry.status, "waiting");
+  assert.equal(entry.joined_at.getTime(), joinedBefore.getTime());
+
+  await offerEngine.tick();
+  assert.deepEqual((await offersOfSlot(slotId)).map((offer) => [offer.patientId, offer.status]), [
+    [PATIENTS.huy, "declined"],
+    [PATIENTS.nam, "pending"],
+  ]);
+});
+
+test("AC-12.2 / AC-03.8: declining someone else's, an expired or an already declined offer changes nothing", async () => {
+  const { offerId } = await heldOfferForHuy();
+
+  const foreign = await api(USERS.nam, `/api/offers/${offerId}/decline`, { method: "POST", body: {} });
+  assert.equal(foreign.status, 404);
+  assert.equal(foreign.body.error, "Không tìm thấy đề xuất");
+  assert.equal((await sql("select status from offers where id = $1", [offerId]))[0].status, "pending");
+
+  await api(USERS.huy, `/api/offers/${offerId}/decline`, { method: "POST", body: {} });
+  const twice = await api(USERS.huy, `/api/offers/${offerId}/decline`, { method: "POST", body: {} });
+  assert.equal(twice.status, 409);
+  assert.equal(twice.body.error, "Đề xuất không còn hiệu lực");
+
+  await offerEngine.tick();
+  const namOffer = (await sql("select id from offers where patient_id = $1", [PATIENTS.nam]))[0];
+  await sql("update offers set expires_at = now() - interval '1 second' where id = $1", [namOffer.id]);
+  const late = await api(USERS.nam, `/api/offers/${namOffer.id}/decline`, { method: "POST", body: {} });
+  assert.equal(late.status, 409);
+  assert.equal(late.body.error, "Đề xuất đã hết hạn");
+});
+
+test("AC-04.1: staff see pending offers with patient, slot and deadline", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  const { status, body } = await api(USERS.staff, "/api/offers");
+  assert.equal(status, 200);
+  assert.equal(body.data.length, 1);
+  const offer = body.data[0];
+  assert.equal(offer.id, offerId);
+  assert.equal(offer.slotId, slotId);
+  assert.equal(offer.patientName, "Lê Quang Huy");
+  assert.equal(offer.doctorName, "BS. Hoàng Anh Tuấn");
+  assert.ok(Date.parse(offer.expiresAt) > Date.now());
+  assert.equal((await api(USERS.huy, "/api/offers")).status, 403);
+});
+
+test("AC-04.2: staff are notified when a slot is filled, has no candidate or is too close", async () => {
+  const { offerId } = await heldOfferForHuy();
+  await api(USERS.huy, `/api/offers/${offerId}/accept`, { method: "POST", body: { type: "online" } });
+
+  const lonely = await createSlot({ doctorId: DOCTORS.hung, start: "14:00", end: "14:30" });
+  const lonelyAppointment = await bookDirectly(PATIENTS.linh, lonely);
+  await sql("update waitlist_entries set doctor_id = $1 where patient_id = $2", [DOCTORS.tuan, PATIENTS.nam]);
+  await api(USERS.linh, `/api/appointments/${lonelyAppointment}/cancel`, { method: "POST", body: {} });
+
+  const soon = await createSlotInMinutes({ doctorId: DOCTORS.tuan, minutes: 60 });
+  const soonAppointment = await bookDirectly(PATIENTS.linh, soon);
+  await api(USERS.linh, `/api/appointments/${soonAppointment}/cancel`, { method: "POST", body: {} });
+
+  await offerEngine.tick();
+
+  const { body } = await api(USERS.staff, "/api/notifications");
+  const types = new Set(body.data.map((note) => note.type));
+  for (const type of ["slot_filled", "no_candidate", "insufficient_time"]) {
+    assert.ok(types.has(type), `thiếu thông báo ${type}`);
+  }
+  for (const note of body.data) {
+    assert.ok(!note.message.includes("Lê Quang Huy") && !note.message.includes("Đỗ Hoàng Nam"));
+  }
+  assert.equal(await slotStatus(lonely), "available");
+  assert.equal(await slotStatus(soon), "available");
 });

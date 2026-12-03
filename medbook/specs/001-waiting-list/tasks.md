@@ -69,35 +69,35 @@ description: "Tasks for 001-waiting-list — Dynamic Appointment Rescheduling & 
 **Goal**: slot trống ⇒ đúng 1 đề xuất cho ứng viên ưu tiên nhất. **Independent Test**: AC-02.1…02.11.
 
 - [X] T020 [P] [US3] Test AC-02.1, 02.2, 02.3, 02.5, 02.6, 02.7, 02.8, 02.10 + FR-022 (giờ slot hiểu theo UTC+7: hạn trả lời và ngưỡng T tính đúng với slot tạo theo giờ Việt Nam — analyze A3) (gọi `offerEngine.tick()` trực tiếp — R-09) trong `tests/waitlist.test.js`
-- [ ] T021 [P] [US3] Test AC-02.4 (mở lại slot chặn kích hoạt; thêm slot mới không), AC-02.9 (đặt thường slot đang giữ ⇒ 409), AC-02.11 (chặn / sửa giờ / mở lại slot đang giữ) trong `tests/waitlist.test.js`
+- [X] T021 [P] [US3] Test AC-02.4 (mở lại slot chặn kích hoạt; thêm slot mới không), AC-02.9 (đặt thường slot đang giữ ⇒ 409), AC-02.11 (chặn / sửa giờ / mở lại slot đang giữ) trong `tests/waitlist.test.js`
 - [X] T022 [US3] `src/services/offerEngine.js`: `processEvents`, `offerNext(roundId)` (khóa slot → vòng; T, BR-12; tạo đề xuất hạn `least(now()+X, slot_start_at)`; kết thúc `no_candidate` / `insufficient_time` + nhả slot + thông báo staff), `tick()` không chạy chồng, mỗi việc một giao dịch + try/catch (F-02) — BR-09…14, 19, 23, 26, 28
-- [ ] T023 [US3] Mở rộng `appointmentService.cancelAppointment` trong `src/services/appointmentService.js`: trong giao dịch cũ — nếu engine bật và có mục chờ `waiting` cùng chuyên khoa ⇒ slot giữ `booked` + mở vòng + `slot_events(hold=true)`; ngược lại slot `available` + `slot_events(hold=false)` (khi engine bật); sau commit phát `waitlist:work` — BR-09 a, AD-06
-- [ ] T024 [US3] Sửa `slotService.updateSlot` trong `src/services/slotService.js`: giao dịch + khóa slot (đóng HT-GAP-10); slot có vòng `open`: `booked` ⇒ hủy đề xuất pending (`slot_unavailable`) + vòng `stopped` + thông báo; `available` / đổi giờ ⇒ 409 "Khung giờ đang được giữ cho danh sách chờ"; mở lại slot chặn ⇒ như T023 với `source='slot_reopened'` — BR-09 b, BR-27; giữ nguyên mọi phản hồi cũ
-- [ ] T025 [US3] `server.js`: khi engine bật, đăng ký `waitlistBus.on('waitlist:work', offerEngine.tick)`
+- [X] T023 [US3] Mở rộng `appointmentService.cancelAppointment` trong `src/services/appointmentService.js`: trong giao dịch cũ — nếu engine bật và có mục chờ `waiting` cùng chuyên khoa ⇒ slot giữ `booked` + mở vòng + `slot_events(hold=true)`; ngược lại slot `available` + `slot_events(hold=false)` (khi engine bật); sau commit phát `waitlist:work` — BR-09 a, AD-06
+- [X] T024 [US3] Sửa `slotService.updateSlot` trong `src/services/slotService.js`: giao dịch + khóa slot (đóng HT-GAP-10); slot có vòng `open`: `booked` ⇒ hủy đề xuất pending (`slot_unavailable`) + vòng `stopped` + thông báo; `available` / đổi giờ ⇒ 409 "Khung giờ đang được giữ cho danh sách chờ"; mở lại slot chặn ⇒ như T023 với `source='slot_reopened'` — BR-09 b, BR-27; giữ nguyên mọi phản hồi cũ
+- [X] T025 [US3] `server.js`: khi engine bật, đăng ký `waitlistBus.on('waitlist:work', offerEngine.tick)`
 
 ---
 
 ## Phase 6: User Story 4 — US-10 Bệnh nhân thấy đề xuất (P1)
 
-- [ ] T026 [P] [US4] Test AC-10.1, AC-10.2 (API-11 chỉ đề xuất của mình, không `priority`; API-14 thông báo `offer_created`)
-- [ ] T027 [US4] `src/services/offerService.js`: `listMyOffers` (BR-21); `src/services/notificationService.js`: `listMine` — dùng `notificationRepository.listForUser`
-- [ ] T028 [US4] `src/routes/offers.routes.js` API-11 `GET /api/my-offers`; `src/routes/notifications.routes.js` API-14 `GET /api/notifications`; gắn trong `server.js`
+- [X] T026 [P] [US4] Test AC-10.1, AC-10.2 (API-11 chỉ đề xuất của mình, không `priority`; API-14 thông báo `offer_created`)
+- [X] T027 [US4] `src/services/offerService.js`: `listMyOffers` (BR-21); `src/services/notificationService.js`: `listMine` — dùng `notificationRepository.listForUser`
+- [X] T028 [US4] `src/routes/offers.routes.js` API-11 `GET /api/my-offers`; `src/routes/notifications.routes.js` API-14 `GET /api/notifications`; gắn trong `server.js`
 
 ---
 
 ## Phase 7: User Story 5 — US-11 Bệnh nhân chấp nhận đề xuất (P1)
 
-- [ ] T029 [P] [US5] Test AC-11.1…11.5, 11.7, AC-11.10 trong `tests/waitlist.test.js` (AC-11.6 ở T033 — analyze A9)
-- [ ] T030 [P] [US5] Test đồng thời AC-11.8 (2 request chấp nhận `Promise.all` ⇒ đúng 1 thành công, 1 lịch hoạt động) và AC-11.9 (chấp nhận đồng thời với `tick()` khi `expires_at = now()` ⇒ đúng một kết quả)
-- [ ] T031 [US5] `offerService.accept` (đọc slot_id → khóa slot → khóa đề xuất; sở hữu; `now() < expires_at` bằng đồng hồ DB; hình thức hợp lệ; chồng giờ ⇒ `cancelled conflict` + commit + 409 + tín hiệu; quá hạn ⇒ `expired` + commit + 409 + tín hiệu; hợp lệ ⇒ `appointmentRepository.create` + đề xuất `accepted` + mục chờ `scheduled` + vòng `filled` + thông báo bệnh nhân, staff, bác sĩ) — BR-14, 16, 20, 21
-- [ ] T032 [US5] API-12 `POST /api/offers/:id/accept` trong `src/routes/offers.routes.js`
+- [X] T029 [P] [US5] Test AC-11.1…11.5, 11.7, AC-11.10 trong `tests/waitlist.test.js` (AC-11.6 ở T033 — analyze A9)
+- [X] T030 [P] [US5] Test đồng thời AC-11.8 (2 request chấp nhận `Promise.all` ⇒ đúng 1 thành công, 1 lịch hoạt động) và AC-11.9 (chấp nhận đồng thời với `tick()` khi `expires_at = now()` ⇒ đúng một kết quả)
+- [X] T031 [US5] `offerService.accept` (đọc slot_id → khóa slot → khóa đề xuất; sở hữu; `now() < expires_at` bằng đồng hồ DB; hình thức hợp lệ; chồng giờ ⇒ `cancelled conflict` + commit + 409 + tín hiệu; quá hạn ⇒ `expired` + commit + 409 + tín hiệu; hợp lệ ⇒ `appointmentRepository.create` + đề xuất `accepted` + mục chờ `scheduled` + vòng `filled` + thông báo bệnh nhân, staff, bác sĩ) — BR-14, 16, 20, 21
+- [X] T032 [US5] API-12 `POST /api/offers/:id/accept` trong `src/routes/offers.routes.js`
 
 ---
 
 ## Phase 8: User Story 6 — US-12 Bệnh nhân từ chối (P1)
 
-- [ ] T033 [P] [US6] Test AC-12.1 (= AC-03.1), AC-12.2 (= AC-03.8 a, b, c), AC-11.6
-- [ ] T034 [US6] `offerService.decline` + API-13 `POST /api/offers/:id/decline` — BR-17, 21
+- [X] T033 [P] [US6] Test AC-12.1 (= AC-03.1), AC-12.2 (= AC-03.8 a, b, c), AC-11.6
+- [X] T034 [US6] `offerService.decline` + API-13 `POST /api/offers/:id/decline` — BR-17, 21
 
 ---
 
@@ -111,8 +111,8 @@ description: "Tasks for 001-waiting-list — Dynamic Appointment Rescheduling & 
 
 ## Phase 10: User Story 8 — US-04 Staff theo dõi đề xuất, được báo (P1)
 
-- [ ] T038 [P] [US8] Test AC-04.1, AC-04.2 (API-07 + thông báo staff `slot_filled`, `no_candidate`, `insufficient_time`)
-- [ ] T039 [US8] `offerService.listPendingForStaff` + API-07 `GET /api/offers` trong `src/routes/offers.routes.js`
+- [X] T038 [P] [US8] Test AC-04.1, AC-04.2 (API-07 + thông báo staff `slot_filled`, `no_candidate`, `insufficient_time`)
+- [X] T039 [US8] `offerService.listPendingForStaff` + API-07 `GET /api/offers` trong `src/routes/offers.routes.js`
 
 ---
 
