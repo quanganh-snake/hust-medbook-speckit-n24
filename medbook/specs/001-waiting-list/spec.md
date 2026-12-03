@@ -31,6 +31,12 @@ Toàn bộ 35 quyết định: `wb2/act1-requirement-packages/HUMAN-DECISIONS.md
 - Q: Bệnh nhân mức Khẩn không thấy đề xuất kịp thì sao? → A: Đề xuất Khẩn chờ từ nửa X trở lên ⇒ báo staff một lần để gọi nhắc (RD-03 = B → BR-33).
 - Q: Staff rút đề xuất có cần giải trình? → A: Bắt buộc lý do, lưu lịch sử (RD-02 = B → BR-34).
 
+### Session 2026-12-03 (Day 3 — Bước 2.2, Human chốt: Tống Bá Quang Anh)
+
+- Q: Ngưỡng "từ một nửa thời gian phản hồi" của BR-33 tính thế nào? → A: Một nửa **khoảng trả lời thực của đề xuất**: báo khi `now ≥ sent_at + (expires_at − sent_at) / 2` (đúng cả khi slot sát giờ hoặc X vừa đổi).
+- Q: Hai lịch chạm nhau (kết thúc = bắt đầu) có "chồng giờ"? → A: Không. Chồng giờ ⇔ cùng ngày và `a.start < b.end` và `b.start < a.end` (áp dụng BR-10 e, BR-16).
+- Q: Bệnh nhân đã từ chối / để hết hạn / bị rút đề xuất cho slot S bị loại trong phạm vi nào? → A: **Chỉ trong vòng mời hiện tại** của S; vòng mời mới của S (slot trống lại lần sau) xét lại bình thường (BR-10 f, BR-26).
+
 ## User Scenarios & Testing *(mandatory)*
 
 Thứ tự theo MoSCoW đã chốt: P1 = Must, P2 = Should, P3 = Could. Mã `US-xx` giữ nguyên từ Requirement Package.
@@ -45,11 +51,11 @@ Nhân viên điều phối thêm bệnh nhân vào danh sách chờ với chuyê
 
 **Acceptance Scenarios**:
 
-1. **Given** An chưa có mục chờ và không có lịch hoạt động ở Tim mạch, **When** staff tạo mục chờ Tim mạch, Cao, **Then** có mục chờ Đang chờ với thời điểm vào danh sách = lúc tạo.
-2. **Given** An đã có mục chờ Đang chờ ở Tim mạch, **When** staff tạo mục chờ Tim mạch thứ hai, **Then** bị từ chối (BR-06).
-3. **Given** An có lịch `booked` ở Tim mạch, **When** staff tạo mục chờ Tim mạch, **Then** bị từ chối (BR-07).
-4. **Given** bác sĩ được chọn không thuộc chuyên khoa, hoặc "từ ngày" > "đến ngày", hoặc "đến ngày" ở quá khứ, **When** staff tạo mục chờ, **Then** bị từ chối, không tạo gì (BR-04).
-5. **Given** người gọi là bệnh nhân, bác sĩ hoặc admin, **When** tạo mục chờ, **Then** bị từ chối "Không đủ quyền".
+1. **AC-01.1** — **Given** An chưa có mục chờ và không có lịch hoạt động ở Tim mạch, **When** staff tạo mục chờ Tim mạch, Cao, **Then** có mục chờ Đang chờ với thời điểm vào danh sách = lúc tạo.
+2. **AC-01.2** — **Given** An đã có mục chờ Đang chờ ở Tim mạch, **When** staff tạo mục chờ Tim mạch thứ hai, **Then** bị từ chối (BR-06).
+3. **AC-01.3** — **Given** An có lịch `booked` ở Tim mạch, **When** staff tạo mục chờ Tim mạch, **Then** bị từ chối (BR-07).
+4. **AC-01.4** — **Given** bác sĩ được chọn không thuộc chuyên khoa, hoặc "từ ngày" > "đến ngày", hoặc "đến ngày" ở quá khứ, **When** staff tạo mục chờ, **Then** bị từ chối, không tạo gì (BR-04).
+5. **AC-01.5** — **Given** người gọi là bệnh nhân, bác sĩ hoặc admin, **When** tạo mục chờ, **Then** bị từ chối "Không đủ quyền".
 
 ---
 
@@ -61,8 +67,8 @@ Nhân viên điều phối thêm bệnh nhân vào danh sách chờ với chuyê
 
 **Acceptance Scenarios**:
 
-1. **Given** mục chờ của Nhi mức Thường, **When** staff đổi sang Khẩn với lý do, **Then** mức đổi, thời điểm vào danh sách giữ nguyên, lịch sử đổi ưu tiên có (người đổi, thời điểm, Thường → Khẩn, lý do) (BR-05, BR-22, BR-24).
-2. **Given** như trên, **When** staff đổi mà không có lý do, **Then** bị từ chối, mức không đổi.
+1. **AC-05.1** — **Given** mục chờ của Nhi mức Thường, **When** staff đổi sang Khẩn với lý do, **Then** mức đổi, thời điểm vào danh sách giữ nguyên, lịch sử đổi ưu tiên có (người đổi, thời điểm, Thường → Khẩn, lý do) (BR-05, BR-22, BR-24).
+2. **AC-05.2** — **Given** như trên, **When** staff đổi mà không có lý do, **Then** bị từ chối, mức không đổi.
 
 ---
 
@@ -93,8 +99,8 @@ Nhân viên điều phối thêm bệnh nhân vào danh sách chờ với chuyê
 
 **Acceptance Scenarios**:
 
-1. **Given** Huy có đề xuất đang chờ, **When** Huy mở ứng dụng, **Then** thấy thẻ đề xuất và thông báo "đề xuất mới"; không thấy vị trí hàng chờ hay mức ưu tiên (BR-20, BR-21).
-2. **Given** An không có đề xuất, **When** An mở ứng dụng, **Then** không thấy đề xuất nào của người khác.
+1. **AC-10.1** — **Given** Huy có đề xuất đang chờ, **When** Huy mở ứng dụng, **Then** thấy thẻ đề xuất và thông báo "đề xuất mới"; không thấy vị trí hàng chờ hay mức ưu tiên (BR-20, BR-21).
+2. **AC-10.2** — **Given** An không có đề xuất, **When** An mở ứng dụng, **Then** không thấy đề xuất nào của người khác.
 
 ---
 
@@ -118,8 +124,8 @@ Nhân viên điều phối thêm bệnh nhân vào danh sách chờ với chuyê
 
 **Acceptance Scenarios**:
 
-1. **Given** đề xuất cho Huy đang chờ, **When** Huy từ chối, **Then** đề xuất Đã từ chối, mục chờ giữ vị trí, An được mời (BR-17; AC-03.1).
-2. **When** người khác từ chối, hoặc từ chối sau hạn / lần hai, **Then** bị từ chối, không đổi gì (AC-03.8).
+1. **AC-12.1** — **Given** đề xuất cho Huy đang chờ, **When** Huy từ chối, **Then** đề xuất Đã từ chối, mục chờ giữ vị trí, An được mời (BR-17; AC-03.1).
+2. **AC-12.2** — **When** người khác từ chối, hoặc từ chối sau hạn / lần hai, **Then** bị từ chối, không đổi gì (AC-03.8).
 
 ---
 
@@ -140,23 +146,36 @@ Nhân viên điều phối thêm bệnh nhân vào danh sách chờ với chuyê
 
 **Acceptance Scenarios**:
 
-1. **Given** S có đề xuất đang chờ, **When** staff mở màn hình danh sách chờ, **Then** thấy đề xuất (bệnh nhân, slot, hạn).
-2. **When** S được lấp / không có ứng viên / không đủ thời gian, **Then** staff có thông báo tương ứng (BR-20).
+1. **AC-04.1** — **Given** S có đề xuất đang chờ, **When** staff mở màn hình danh sách chờ, **Then** thấy đề xuất (bệnh nhân, slot, hạn).
+2. **AC-04.2** — **When** S được lấp / không có ứng viên / không đủ thời gian, **Then** staff có thông báo tương ứng (BR-20).
 
 ---
 
 ### User Story 9 — US-06, US-07, US-09, US-13, US-14 (Priority: P2)
 
-- US-06 Staff gỡ mục chờ → Đã gỡ; nếu đang giữ đề xuất, đề xuất Đã hủy và mời người tiếp theo (BR-08, BR-25).
-- US-07 Staff rút đề xuất (BR-18, BR-26) — kịch bản AC-03.7.
-- US-09 Staff xem danh sách chờ theo đúng thứ tự xét (BR-11, BR-24).
-- US-13 Bệnh nhân xem mục chờ và kết quả đề xuất của mình (BR-08, BR-21).
-- US-14 Bệnh nhân tự rời danh sách chờ → Đã rời; nếu đang giữ đề xuất, đề xuất Đã hủy (BR-25).
+**Why this priority**: Should — hoàn thiện kiểm soát của staff và minh bạch cho bệnh nhân; luồng chính vẫn chạy được khi thiếu.
+
+**Acceptance Scenarios** (bổ sung theo AC-GAP, Human chốt 2026-12-03):
+
+1. **AC-06.1** — **Given** E-An Đang chờ, không giữ đề xuất, **When** staff gỡ, **Then** E-An Đã gỡ và không còn là ứng viên (BR-08).
+2. **AC-06.2** — **Given** E-Huy đang giữ đề xuất cho S, **When** staff gỡ E-Huy, **Then** đề xuất Đã hủy (`entry_closed`), Huy được thông báo, An được mời cho S (BR-25).
+3. **AC-06.3** — **Given** mục chờ đã đóng (Đã xếp lịch / Đã rời / Đã gỡ / Hết hiệu lực), **When** staff gỡ, **Then** bị từ chối, không đổi gì.
+4. **AC-07.1** — **Given** đề xuất của Huy đang chờ, **When** staff rút **không** kèm lý do, **Then** bị từ chối, đề xuất vẫn đang chờ (BR-34). Có lý do ⇒ như AC-03.7, lý do lưu trong lịch sử.
+5. **AC-09.1** — **Given** E-Huy (Khẩn), E-An (Cao 08:00), E-Nhi (Cao 10:00), E-Nam (Thường), **When** staff xem danh sách chờ Tim mạch, **Then** thứ tự là Huy, An, Nhi, Nam — đúng thứ tự bộ chọn dùng (BR-11).
+6. **AC-09.2** — **Given** Nhi được đổi từ Cao lên Khẩn sau Huy, **When** xem lại, **Then** Huy (vào 01/12 09:00) đứng trước Nhi (vào 01/12 10:00) vì thời điểm vào danh sách không đổi (BR-24).
+7. **AC-13.1** — **Given** Huy có 1 mục chờ và 2 đề xuất đã kết thúc, **When** Huy xem "Danh sách chờ của tôi", **Then** thấy mục chờ và kết quả đề xuất; **không** thấy mức ưu tiên, vị trí, hay dữ liệu bệnh nhân khác (BR-21).
+8. **AC-14.1** — **Given** E-An Đang chờ, **When** An tự rời, **Then** E-An Đã rời; nếu An đang giữ đề xuất thì đề xuất Đã hủy và người tiếp theo được mời (BR-25).
+9. **AC-14.2** — **Given** mục chờ của Huy, **When** An gửi yêu cầu rời mục chờ đó, **Then** "Không tìm thấy" và không đổi gì (BR-21).
 
 ### User Story 10 — US-15, US-17 (Priority: P2)
 
-- US-15 Bác sĩ đăng nhập, xem lịch hẹn và slot của mình: tên bệnh nhân, ngày giờ, hình thức, trạng thái; không số điện thoại, không danh sách chờ (BR-01, BR-02, BR-31).
-- US-17 Admin cấu hình X ∈ [5, 60] phút, T ∈ [X, 24 giờ]; giá trị ngoài khoảng bị từ chối; giá trị mới chỉ áp dụng cho đề xuất gửi sau (BR-03, BR-29).
+**Acceptance Scenarios**:
+
+1. **AC-15.1** — **Given** tài khoản `bs.tuan@medbook.local` gắn BS Tuấn, **When** xem lịch hẹn, **Then** chỉ thấy lịch ở slot của BS Tuấn với tên bệnh nhân, ngày giờ, hình thức, trạng thái; **không** có số điện thoại (BR-02, BR-31).
+2. **AC-15.2** — **Given** tài khoản bác sĩ, **When** gọi endpoint của staff hoặc bệnh nhân (ví dụ danh sách lịch hẹn của staff, đặt lịch), **Then** "Không đủ quyền" (BR-01).
+3. **AC-17.1** — **Given** X = 15, T = 120, **When** admin đặt X = 10, **Then** lưu; lịch sử ghi (người đổi, thời điểm, 15 → 10); đề xuất đang chờ giữ hạn cũ; đề xuất gửi sau dùng X = 10 (BR-29).
+4. **AC-17.2** — **When** admin đặt X = 70, hoặc X = 4, hoặc T < X, hoặc T > 1440, **Then** bị từ chối, giá trị cũ giữ nguyên (BR-29).
+5. **AC-17.3** — **Given** người gọi là staff, **When** đổi cấu hình, **Then** "Không đủ quyền" (BR-03).
 
 ### User Story 11 — US-08, US-16, US-18 (Priority: P3)
 
@@ -186,7 +205,7 @@ Mỗi FR trỏ về Business Rule đã chốt (`BusinessRules.md`).
 - **FR-005** (BR-05, BR-24): Staff MUST đổi được mức ưu tiên kèm lý do bắt buộc; thời điểm vào danh sách không đổi.
 - **FR-006** (BR-08, BR-25): Mục chờ MUST có trạng thái Đang chờ, Đã xếp lịch, Đã rời, Đã gỡ, Hết hiệu lực; đóng mục chờ khi đang giữ đề xuất ⇒ đề xuất Đã hủy, mời người tiếp theo.
 - **FR-007** (BR-09): Vòng mời MUST bắt đầu khi slot chuyển `booked → available` do hủy lịch hoặc staff mở lại slot đang chặn; tạo slot mới không kích hoạt.
-- **FR-008** (BR-10, BR-26, BR-28): Hệ thống MUST chỉ mời ứng viên hợp lệ theo đủ các điều kiện (a)…(g) của BR-10, BR-26, BR-28.
+- **FR-008** (BR-10, BR-26, BR-28): Hệ thống MUST chỉ mời ứng viên hợp lệ theo đủ các điều kiện (a)…(g) của BR-10, BR-26, BR-28. "Chồng giờ" (e) ⇔ cùng ngày và hai khoảng giờ giao nhau thực sự (chạm nhau không tính). Điều kiện (f) và BR-26 áp dụng **trong vòng mời hiện tại** của slot.
 - **FR-009** (BR-11): Hệ thống MUST chọn ứng viên theo thứ tự ưu tiên cao → vào danh sách sớm → mã mục chờ nhỏ.
 - **FR-010** (BR-12): Hệ thống MUST chỉ mời khi giờ bắt đầu slot ≥ hiện tại + T; nếu không đạt, kết thúc vòng mời, nhả slot, ghi nhận "không đủ thời gian".
 - **FR-011** (BR-13): Mỗi slot và mỗi bệnh nhân MUST có tối đa 1 đề xuất đang chờ.
@@ -203,7 +222,7 @@ Mỗi FR trỏ về Business Rule đã chốt (`BusinessRules.md`).
 - **FR-022** (BR-23): Mọi phép so sánh thời gian của tính năng MUST dùng giờ Việt Nam (UTC+7).
 - **FR-023** (BR-30): Dữ liệu mẫu MUST có 6 tài khoản `doctor` và 1 tài khoản `admin`; nạp lại không ghi đè dữ liệu người dùng.
 - **FR-024** (Constitution I): Hành vi của 16 endpoint hiện có đối với mọi trạng thái dữ liệu đã tồn tại MUST không đổi; 14 test hiện có MUST xanh.
-- **FR-025** (BR-33): Khi đề xuất của mục chờ mức Khẩn đã chờ từ một nửa thời gian phản hồi trở lên, staff MUST nhận thông báo một lần cho đề xuất đó; hạn trả lời không đổi.
+- **FR-025** (BR-33): Khi đề xuất của mục chờ mức Khẩn đã chờ từ một nửa khoảng trả lời thực của nó trở lên (`now ≥ sent_at + (expires_at − sent_at) / 2`), staff MUST nhận thông báo một lần cho đề xuất đó; hạn trả lời không đổi.
 - **FR-026** (BR-34): Staff rút đề xuất MUST kèm lý do; lý do được lưu trong lịch sử đề xuất.
 
 ### Key Entities *(include if feature involves data)*

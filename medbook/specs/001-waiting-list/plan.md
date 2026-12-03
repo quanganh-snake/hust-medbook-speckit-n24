@@ -16,7 +16,7 @@ Khi một slot trở nên khả dụng (hủy lịch hoặc staff mở lại slo
 
 **Storage**: PostgreSQL 16 — 8 bảng mới, 1 cột + 1 CHECK mới ở `users` (data-model.md)
 
-**Testing**: `node --test` + `node:assert`, test tích hợp HTTP thật + PostgreSQL thật; file mới `tests/waitlist.test.js`; 14 test cũ không sửa
+**Testing**: `node --test` + `node:assert`, test tích hợp HTTP thật + PostgreSQL thật; file mới `tests/waitlist.test.js`, `tests/legacy-rules.test.js`; 14 test cũ không sửa. Các file test chia sẻ một DB và đều `truncate` trước mỗi test ⇒ **chạy tuần tự theo file** (`node --test --test-concurrency=1`, analyze A1). Dữ liệu thời gian trong test tạo tương đối với `now()` theo `Asia/Ho_Chi_Minh` (A4)
 
 **Target Platform**: Docker Compose (`node:20-alpine` + `postgres:16`), một tiến trình ứng dụng
 
@@ -97,7 +97,8 @@ src/
     ├── offers.routes.js          # MỚI: API-07, 08, 11, 12, 13
     ├── notifications.routes.js   # MỚI: API-14
     ├── doctor.routes.js          # MỚI: API-15, 16
-    └── admin.routes.js           # MỚI: API-17…20
+    ├── admin.routes.js           # MỚI: API-17…20
+    └── _wrap.js                  # MỚI: bọc lỗi 500 → "Lỗi máy chủ" cho router mới (S-05)
 public/
 ├── index.html                    # + khu vực doctor, admin; thẻ đề xuất, danh sách chờ
 ├── js/state.js                   # + nhãn trạng thái mục chờ / đề xuất / ưu tiên
@@ -105,6 +106,7 @@ public/
 └── js/views/{patient,staff}.js + doctor.js, admin.js (MỚI)
 tests/
 ├── api.test.js                   # KHÔNG SỬA
+├── legacy-rules.test.js          # MỚI: quy tắc cũ chưa có test (HT-BR-09, 15) — trước khi sửa service cũ
 └── waitlist.test.js              # MỚI
 ```
 

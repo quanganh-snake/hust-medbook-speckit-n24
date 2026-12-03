@@ -40,3 +40,19 @@ Giao ước tiêu thụ: lấy `where processed_at is null order by id for updat
 | `no_candidate` | Staff | Vòng kết thúc không có ứng viên | BR-19, 20 |
 | `insufficient_time` | Staff | Vòng kết thúc vì không đạt T | BR-12, 20 |
 | `urgent_offer_pending` | Staff | Đề xuất của mục chờ Khẩn còn chờ ≥ X/2 (một lần / đề xuất) | BR-33 |
+
+## 5. Nội dung thông báo (tiếng Việt, cố định theo type — bổ sung ở Bước 2.1)
+
+Không chứa tên / số điện thoại / mức ưu tiên của bệnh nhân khác (BR-21). `{…}` lấy từ slot của chính thông báo.
+
+| Type | Nội dung |
+| --- | --- |
+| `offer_created` | `Có khung giờ trống cho bạn: {doctorName}, {date} {startTime}. Vui lòng phản hồi trước {deadline}.` |
+| `offer_accepted` | `Bạn đã nhận lịch {doctorName}, {date} {startTime}. Lịch đang chờ nhân viên xác nhận.` |
+| `offer_expired` | `Đề xuất khung giờ {date} {startTime} đã hết hạn. Bạn vẫn ở trong danh sách chờ.` |
+| `offer_withdrawn` | `Đề xuất khung giờ {date} {startTime} đã được nhân viên thu hồi. Bạn vẫn ở trong danh sách chờ.` |
+| `offer_cancelled` | `Đề xuất khung giờ {date} {startTime} không còn hiệu lực.` |
+| `slot_filled` | `Khung giờ {doctorName}, {date} {startTime} đã được lấp từ danh sách chờ.` |
+| `no_candidate` | `Khung giờ {doctorName}, {date} {startTime} không có bệnh nhân phù hợp trong danh sách chờ — đã mở cho đặt thường.` |
+| `insufficient_time` | `Khung giờ {doctorName}, {date} {startTime} quá sát giờ khám để mời từ danh sách chờ — đã mở cho đặt thường.` |
+| `urgent_offer_pending` | `Đề xuất cho bệnh nhân mức Khẩn ({doctorName}, {date} {startTime}) chưa được phản hồi — cân nhắc gọi nhắc.` |
