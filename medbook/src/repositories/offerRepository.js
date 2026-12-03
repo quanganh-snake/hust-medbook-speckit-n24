@@ -222,6 +222,65 @@ async function findMyOffer(id) {
   return rows[0] ? toMyOffer(rows[0]) : null;
 }
 
+/** EV-04: đọc khóa tham chiếu trước, luôn khóa slot trước đề xuất trong giao dịch xử lý. */
+async function listOverdue(limit = 20) {
+  return query(
+    `select id, slot_id as "slotId" from offers
+     where status = 'pending' and expires_at <= now()
+     order by expires_at, id limit $1`,
+    [limit],
+  );
+}
+
+/** BR-33: ngưỡng là nửa khoảng trả lời thực, không phải nửa cấu hình X. */
+async function listUrgentToAlert(limit = 20) {
+  return query(
+    `select o.id, o.slot_id as "slotId"
+     from offers o join waitlist_entries e on e.id = o.entry_id
+     where o.status = 'pending' and e.priority = 1
+       and o.staff_alerted_at is null
+       and now() >= o.sent_at + (o.expires_at - o.sent_at) / 2
+       and o.expires_at > now()
+     order by o.sent_at, o.id limit $1`,
+    [limit],
+  );
+}
+
+async function markUrgentAlerted(client, id) {
+  const result = await client.query(
+    `update offers set staff_alerted_at = now()
+     where id = $1 and status = 'pending' and staff_alerted_at is null
+       and expires_at > now()
+       and now() >= sent_at + (expires_at - sent_at) / 2
+     returning id`,
+    [id],
+  );
+  return Boolean(result.rows[0]);
+}
+
+async function listEntryExpirations(limit = 20) {
+  return query(
+    `select e.id, o.id as "offerId", o.slot_id as "slotId"
+     from waitlist_entries e left join offers o
+       on o.entry_id = e.id and o.status = 'pending'
+     where e.status = 'waiting'
+       and e.preferred_to < (now() at time zone 'Asia/Ho_Chi_Minh')::date
+     order by e.id limit $1`,
+    [limit],
+  );
+}
+
+async function listOpenRoundsForDrain(limit = 20) {
+  const rows = await query(
+    `select r.slot_id as "slotId" from offer_rounds r
+     where r.status = 'open'
+       and not exists (select 1 from offers o where o.round_id = r.id and o.status = 'pending')
+     order by r.id limit $1`,
+    [limit],
+  );
+  return rows.map((row) => row.slotId);
+}
+
 module.exports = {
   openRound,
   findOpenRoundForUpdate,
@@ -237,4 +296,9 @@ module.exports = {
   listForStaff,
   listByPatient,
   findMyOffer,
+  listOverdue,
+  listUrgentToAlert,
+  markUrgentAlerted,
+  listEntryExpirations,
+  listOpenRoundsForDrain,
 };

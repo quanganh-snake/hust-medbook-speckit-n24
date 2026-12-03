@@ -4,6 +4,8 @@ export const state = {
   specializations: [],
   doctors: [],
   selectedDoctorId: null,
+  staffDoctors: [],
+  pendingStaffOffers: [],
 };
 
 export const labels = {

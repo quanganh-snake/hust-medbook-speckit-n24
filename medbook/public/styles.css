@@ -1144,6 +1144,96 @@ select {
   gap: var(--gap-2);
 }
 
+.waitlist-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--gap-3);
+}
+
+.queue-wrap {
+  padding: var(--gap-4) var(--gap-5);
+  overflow-x: auto;
+}
+
+.queue-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.queue-table th,
+.queue-table td {
+  padding: var(--gap-3);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.queue-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.priority-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--gap-2);
+}
+
+.priority-form label,
+.offer-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.priority-form input {
+  min-width: 10rem;
+}
+
+.form-error {
+  color: var(--danger, #a52727);
+  font-size: var(--text-sm);
+}
+
+.offer-list,
+.notification-list {
+  padding: 0 var(--gap-5) var(--gap-5);
+}
+
+.offer-list ul,
+.notification-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.offer-card,
+.notification-list li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-2);
+  padding: var(--gap-3) 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.offer-card > span,
+.notification-list time {
+  color: var(--muted);
+}
+
+.offer-deadline {
+  font-variant-numeric: tabular-nums;
+}
+
+.offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+}
+
 /* ─────────────────────────────  TRỐNG & TOAST  ───────────────────────────── */
 
 .empty {

@@ -1,5 +1,5 @@
 import { state } from "./state.js";
-import { el, roleLabel, today, toast } from "./api.js";
+import { api, el, escapeHtml, roleLabel, today, toast } from "./api.js";
 import { empty as emptyState } from "./ui.js";
 import {
   fillLoginFromQuickAccount,
@@ -11,14 +11,23 @@ import {
 import {
   loadDoctors,
   loadMyAppointments,
+  loadMyOffers,
   loadSlots,
   loadSpecializations,
+  respondToOffer,
+  stopOfferCountdown,
 } from "./views/patient.js";
 import {
+  changeWaitlistPriority,
   createSlot,
+  createWaitlistEntry,
   loadManageSlots,
-  renderSlotDoctorOptions,
   loadStaffAppointments,
+  loadStaffOffers,
+  loadWaitlist,
+  loadWaitlistOptions,
+  renderSlotDoctorOptions,
+  renderWaitlistDoctorOptions,
 } from "./views/staff.js";
 
 /* ─────────────────────────────  Giao diện sáng / tối  ───────────────────────────── */
@@ -48,17 +57,22 @@ const NAV = {
     ["patientView", "Tổng quan"],
     ["doctorList", "Tìm bác sĩ"],
     ["myAppointments", "Lịch của tôi"],
+    ["myOffers", "Đề xuất"],
+    ["patientNotifications", "Thông báo"],
   ],
   staff: [
     ["staffView", "Tổng quan"],
     ["staffAppointments", "Lịch hẹn"],
     ["manageSlots", "Lịch làm việc"],
+    ["waitlistForm", "Danh sách chờ"],
+    ["staffOffers", "Đề xuất"],
+    ["staffNotifications", "Thông báo"],
   ],
 };
 
 function renderNav() {
   const nav = el("nav");
-  nav.innerHTML = NAV[state.user.role]
+  nav.innerHTML = (NAV[state.user.role] || [])
     .map(
       ([target, label], index) =>
         `<button type="button" class="${index === 0 ? "active" : ""}" data-scroll="${target}">${label}</button>`,
@@ -76,23 +90,41 @@ function renderNav() {
 
 function renderUserShell() {
   const patient = state.user.role === "patient";
+  const staff = state.user.role === "staff";
   el("currentName").textContent = state.user.name;
   el("currentUser").textContent = state.user.email;
   el("roleBadge").textContent = roleLabel(state.user.role);
-  el("pageTitle").textContent = patient ? "Đặt lịch khám" : "Điều phối trong ngày";
+  el("pageTitle").textContent = patient ? "Đặt lịch khám" : staff ? "Điều phối trong ngày" : "MedBook";
   el("patientView").classList.toggle("hidden", !patient);
-  el("staffView").classList.toggle("hidden", patient);
+  el("staffView").classList.toggle("hidden", !staff);
+  el("otherRoleView").classList.toggle("hidden", patient || staff);
   renderNav();
 }
 
+async function loadNotifications() {
+  if (!state.user) return;
+  const role = state.user.role;
+  const notifications = await api("/api/notifications");
+  if (!state.user || state.user.role !== role) return;
+  const node = el(role === "patient" ? "patientNotifications" : "staffNotifications");
+  node.innerHTML = notifications.length
+    ? `<ul>${notifications.map((item) => `<li>
+        <span>${escapeHtml(item.message)}</span>
+        <time datetime="${escapeHtml(item.createdAt)}">${escapeHtml(new Date(item.createdAt).toLocaleString("vi-VN"))}</time>
+      </li>`).join("")}</ul>`
+    : emptyState("Chưa có thông báo. Tải lại để kiểm tra cập nhật.");
+}
+
 async function loadAll() {
+  if (!state.user) return;
   el("apiStatus").textContent = "Đang đồng bộ";
   if (state.user.role === "patient") {
-    await Promise.all([loadDoctors(), loadMyAppointments()]);
-  } else {
-    await Promise.all([loadStaffAppointments(), loadManageSlots()]);
+    await Promise.all([loadDoctors(), loadMyAppointments(), loadMyOffers(), loadNotifications()]);
+  } else if (state.user.role === "staff") {
+    await loadStaffOffers();
+    await Promise.all([loadStaffAppointments(), loadManageSlots(), loadWaitlist(), loadNotifications()]);
   }
-  el("apiStatus").textContent = "Đã kết nối";
+  if (state.user) el("apiStatus").textContent = "Đã kết nối";
 }
 
 async function loadAfterLogin() {
@@ -100,10 +132,15 @@ async function loadAfterLogin() {
   if (state.user.role === "patient") {
     el("slotList").innerHTML = emptyState("Chọn một bác sĩ để xem khung giờ còn trống.");
   }
-  await loadSpecializations();
-  await loadDoctors();
-  renderSlotDoctorOptions();
-  await loadAll();
+  if (state.user.role === "patient" || state.user.role === "staff") {
+    await loadSpecializations();
+    await loadDoctors();
+    renderSlotDoctorOptions();
+    if (state.user.role === "staff") await loadWaitlistOptions();
+    await loadAll();
+  } else {
+    el("apiStatus").textContent = "Đã kết nối";
+  }
 }
 
 /* Mọi handler đều đi qua đây để lỗi API hiện thành toast thay vì im lặng. */
@@ -120,7 +157,11 @@ function guard(handler) {
 function bindEvents() {
   el("quickAccount").addEventListener("change", fillLoginFromQuickAccount);
   el("loginForm").addEventListener("submit", guard((event) => login(event, loadAfterLogin)));
-  el("logoutBtn").addEventListener("click", showLogin);
+  el("logoutBtn").addEventListener("click", () => {
+    stopOfferCountdown();
+    state.pendingStaffOffers = [];
+    showLogin();
+  });
   el("themeToggle").addEventListener("click", toggleTheme);
 
   el("searchDoctorsBtn").addEventListener("click", guard(loadDoctors));
@@ -130,11 +171,22 @@ function bindEvents() {
   });
   el("slotDate").addEventListener("change", guard(() => loadSlots()));
   el("refreshMyAppointments").addEventListener("click", guard(loadMyAppointments));
+  el("refreshMyOffers").addEventListener("click", guard(loadAll));
+  el("myOffers").addEventListener("click", guard((event) => {
+    const button = event.target.closest("[data-accept-offer], [data-decline-offer]");
+    if (!button || !el("myOffers").contains(button)) return;
+    return respondToOffer(button, button.hasAttribute("data-accept-offer") ? "accept" : "decline");
+  }));
 
   el("staffDate").addEventListener("change", guard(loadAll));
   el("loadStaffAppointments").addEventListener("click", guard(loadStaffAppointments));
   el("refreshManageSlots").addEventListener("click", guard(loadManageSlots));
   el("slotForm").addEventListener("submit", guard(createSlot));
+  el("waitlistForm").addEventListener("submit", guard(createWaitlistEntry));
+  el("waitlistSpecialization").addEventListener("change", renderWaitlistDoctorOptions);
+  el("waitlistRows").addEventListener("submit", guard(changeWaitlistPriority));
+  el("refreshWaitlist").addEventListener("click", guard(loadWaitlist));
+  el("refreshStaffOffers").addEventListener("click", guard(loadAll));
 
   window.addEventListener("medbook:reload", guard(loadAll));
 }

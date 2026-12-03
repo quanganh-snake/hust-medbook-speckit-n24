@@ -106,3 +106,45 @@ Test mới (19): HT-API-16 giữ / không giữ slot, AC-02.4, 02.9, 02.11, AC-1
 ### Developer decisions
 
 Chấp nhận B2-1…B2-7, commit Batch 2 và tiếp tục Batch 3. — Tống Bá Quang Anh — 2026-12-03
+
+## Batch 3 — Sweeper, hết hạn, cảnh báo Khẩn, chế độ xả, UI
+
+**Ngày:** 2026-12-03 · **Lệnh:** `/speckit-implement` (Batch 3 theo `task-plan.md` §6)
+
+### Task hoàn thành
+
+| Task | Kết quả |
+| --- | --- |
+| T007, T008, T011 | Hoàn thành phần repository còn lại: lịch sử mục chờ/ưu tiên, truy vấn theo bệnh nhân, danh sách đề xuất quá hạn/Khẩn/vòng cần xử lý, cập nhật cấu hình + audit trong giao dịch |
+| T035, T036 | `offerEngine.tick()` tự hết hạn đề xuất; đóng mục chờ quá ngày theo giờ Việt Nam, hủy đề xuất tương ứng; báo staff một lần sau nửa *khoảng trả lời thực* của đề xuất Khẩn; drain mode không mời mới, chỉ hết hạn và đóng vòng rỗng |
+| T037 | `offerSweeper.start/stop`: chạy ngay khi khởi động và mỗi 15 giây; `server.js start()` gắn sweeper, test import `app` không chạy timer |
+| T040–T042 | UI staff: biểu mẫu danh sách chờ, đổi ưu tiên có lý do, danh sách đề xuất/ thông báo/ trạng thái slot giữ. UI patient: thẻ đề xuất, hạn đếm ngược, chấp nhận/từ chối, thông báo; tải lại dữ liệu sau thao tác. Doctor/admin có giao diện đọc-only để không lỗi đăng nhập |
+| T005, T009 | Bổ sung chỉ mục `slots(doctor_id,date)`, `appointments(patient_id)`; sự kiện được chọn theo ID và claim riêng từng giao dịch `skip locked`, để lỗi một sự kiện không chặn sự kiện tiếp theo (F-02) |
+
+### Quyết định AI đã đưa ra khi code (cần Human xem)
+
+| # | Quyết định | Lý do |
+| --- | --- | --- |
+| B3-1 | Batch event: đọc tối đa 20 ID, claim từng ID `for update skip locked`, thay vì lặp `claimNext()` | Lỗi ở sự kiện đầu không ngăn các sự kiện sau trong cùng lượt (F-02) |
+| B3-2 | Khi tắt engine, sự kiện cũ được đánh dấu đã xử lý, vòng còn đề xuất `pending` chờ hết hạn; vòng rỗng dừng và nhả slot | RD-05 không tạo đề xuất mới; không để slot giữ mãi |
+| B3-3 | Nếu mục chờ hết hạn ngày trong lúc có đề xuất chờ, hủy đề xuất với `entry_closed`, thông báo bệnh nhân và xét người kế tiếp cùng lượt | BR-08, BR-25; giao dịch khóa slot → đề xuất → mục chờ |
+| B3-4 | UI gọi API nạp lại sau thao tác, không dùng polling; đồng hồ đếm ngược cập nhật 1 giây và dừng khi đăng xuất hoặc không còn đề xuất | Giữ JS đơn giản; sweeper tiếp tục làm việc ở server khi trang không mở |
+| B3-5 | Doctor/admin chỉ thấy màn hình báo vai trò chưa có UI (không xem dữ liệu staff/patient), vì P2/P3 ngoài MVP | Không để `NAV[role]` thiếu khiến app lỗi đăng nhập |
+| B3-6 | Bổ sung kiểm tra repository settings/history và seed lặp không ghi đè cấu hình mới; chưa công khai API cấu hình (P3) | T011 nằm trong phạm vi T001–T042 nhưng US-18 ngoài phạm vi |
+
+### Kiểm tra
+
+```text
+DATABASE_URL=…/medbook_test npm test → 66/66 PASS, 14 test cũ nguyên vẹn
+npm run lint → PASS
+npm run db:migrate × 2; npm run db:seed × 2 trên medbook_test → PASS (idempotent)
+Browser WebKit http://localhost:4300 → staff tạo mục chờ Nam, thêm/chặn/mở lại slot BS Tuấn;
+  staff thấy đề xuất và nhãn slot “Đang giữ cho danh sách chờ”;
+  patient Nam thấy đồng hồ đếm ngược, chấp nhận, thấy lịch booked và thông báo → PASS.
+```
+
+**Lỗi đã sửa:** test RD-05 thất bại (slot còn `booked` vì `listOpenRoundsForDrain` trả object `{slotId}` thay vì số ID). Sửa trả `rows.map(row => row.slotId)`; chạy lại 66/66 pass.
+
+### Developer decisions
+
+Chấp nhận B3-1…B3-6, commit Batch 3 và chuyển sang Bước 4. — Tống Bá Quang Anh — 2026-12-03

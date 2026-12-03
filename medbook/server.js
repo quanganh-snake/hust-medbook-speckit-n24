@@ -12,6 +12,7 @@ const notificationRoutes = require("./src/routes/notifications.routes");
 const config = require("./src/config");
 const offerEngine = require("./src/services/offerEngine");
 const { onWork } = require("./src/events/waitlistBus");
+const offerSweeper = require("./src/jobs/offerSweeper");
 
 const PORT = Number(process.env.PORT || 4300);
 
@@ -62,6 +63,7 @@ async function start() {
     // EV-03: có việc mới sau commit ⇒ chạy Offer Engine ngay (test không gọi start(), tự gọi tick()).
     onWork(() => offerEngine.tick().catch((error) => console.error("[offerEngine]", error)));
   }
+  offerSweeper.start();
   app.listen(PORT, () => {
     console.log(`MedBook đang chạy tại http://localhost:${PORT}`);
   });

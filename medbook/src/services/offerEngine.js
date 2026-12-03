@@ -1,6 +1,8 @@
 const { withTransaction } = require("../db/pool");
+const config = require("../config");
 const slotRepository = require("../repositories/slotRepository");
 const offerRepository = require("../repositories/offerRepository");
+const waitlistRepository = require("../repositories/waitlistRepository");
 const slotEventRepository = require("../repositories/slotEventRepository");
 const settingsRepository = require("../repositories/settingsRepository");
 const notificationRepository = require("../repositories/notificationRepository");
@@ -62,18 +64,20 @@ async function offerNext(client, slot, roundId) {
  * EV-01/EV-02: một sự kiện slot trống, một giao dịch. Khóa: sự kiện → slot → vòng.
  * Sự kiện có vòng (giữ ở giao dịch nguồn) → mời; sự kiện không giữ → mở vòng nếu slot vẫn trống.
  */
-async function processNextEvent() {
+async function processNextEvent(eventId) {
   return withTransaction(async (client) => {
-    const event = await slotEventRepository.claimNext(client);
+    const event = await slotEventRepository.claimById(client, eventId);
     if (!event) return null;
 
     const slot = await slotRepository.findForUpdateWithContext(client, event.slotId);
     let round = await offerRepository.findOpenRoundForUpdate(client, event.slotId);
-    if (!round && event.roundId === null && slot.status === "available") {
+    if (config.waitlistEngineEnabled && !round && event.roundId === null && slot.status === "available") {
       await slotRepository.updateStatus(client, slot.id, "booked");
       round = await offerRepository.openRound(client, slot.id);
     }
-    const outcome = round ? await offerNext(client, slot, round.id) : "skipped";
+    const outcome = config.waitlistEngineEnabled && round
+      ? await offerNext(client, slot, round.id)
+      : "skipped";
     await slotEventRepository.markProcessed(client, event.id);
     return outcome;
   });
@@ -89,6 +93,81 @@ async function processRound(slotId) {
   });
 }
 
+/** BR-17, BR-32: quá hạn tự động, khóa slot rồi đề xuất để không đua với accept. */
+async function expireOffer(ref) {
+  return withTransaction(async (client) => {
+    const slot = await slotRepository.findForUpdateWithContext(client, ref.slotId);
+    const offer = await offerRepository.findOfferForUpdate(client, ref.id);
+    if (!offer || offer.status !== "pending" || !offer.isExpired) return false;
+    await offerRepository.endOffer(client, offer.id, "expired");
+    await notificationRepository.notifyPatient(client, offer.patientId, {
+      type: "offer_expired",
+      message: renderMessage("offer_expired", slot),
+      offerId: offer.id,
+      slotId: slot.id,
+    });
+    return true;
+  });
+}
+
+/** BR-08, BR-25: mục chờ quá ngày ưu tiên không còn là ứng viên; đề xuất của nó bị hủy. */
+async function expireEntry(ref) {
+  return withTransaction(async (client) => {
+    const slot = ref.slotId
+      ? await slotRepository.findForUpdateWithContext(client, ref.slotId)
+      : null;
+    const offer = ref.offerId ? await offerRepository.findOfferForUpdate(client, ref.offerId) : null;
+    const entry = await waitlistRepository.findForUpdate(client, ref.id);
+    if (!entry || entry.status !== "waiting") return false;
+    const date = await client.query(
+      `select preferred_to < (now() at time zone 'Asia/Ho_Chi_Minh')::date as expired
+       from waitlist_entries where id = $1`,
+      [entry.id],
+    );
+    if (!date.rows[0].expired) return false;
+    if (offer && offer.status === "pending" && offer.entryId === entry.id) {
+      await offerRepository.endOffer(client, offer.id, "cancelled", { endReason: "entry_closed" });
+      await notificationRepository.notifyPatient(client, entry.patientId, {
+        type: "offer_cancelled",
+        message: renderMessage("offer_cancelled", slot),
+        offerId: offer.id,
+        slotId: slot.id,
+      });
+    }
+    await waitlistRepository.close(client, entry.id, "expired");
+    return true;
+  });
+}
+
+/** BR-33: chỉ một cảnh báo / đề xuất Khẩn sau nửa khoảng trả lời THỰC. */
+async function alertUrgent(ref) {
+  return withTransaction(async (client) => {
+    const slot = await slotRepository.findForUpdateWithContext(client, ref.slotId);
+    const offer = await offerRepository.findOfferForUpdate(client, ref.id);
+    if (!offer || offer.status !== "pending") return false;
+    if (!(await offerRepository.markUrgentAlerted(client, offer.id))) return false;
+    await notificationRepository.notifyStaff(client, {
+      type: "urgent_offer_pending",
+      message: renderMessage("urgent_offer_pending", slot),
+      offerId: offer.id,
+      slotId: slot.id,
+    });
+    return true;
+  });
+}
+
+/** RD-05: chế độ xả đóng vòng không có đề xuất pending; không mời mới. */
+async function drainRound(slotId) {
+  return withTransaction(async (client) => {
+    const slot = await slotRepository.findForUpdateWithContext(client, slotId);
+    const round = await offerRepository.findOpenRoundForUpdate(client, slotId);
+    if (!round || await offerRepository.hasPendingInRound(client, round.id)) return false;
+    await offerRepository.endRound(client, round.id, "stopped");
+    await slotRepository.updateStatus(client, slot.id, "available");
+    return true;
+  });
+}
+
 /** F-02: một việc lỗi được ghi log, việc khác vẫn chạy; việc lỗi được thử lại ở lượt sau. */
 async function attempt(label, stats, work) {
   try {
@@ -101,25 +180,48 @@ async function attempt(label, stats, work) {
 }
 
 async function runOnce() {
-  const stats = { events: 0, offered: 0, released: 0, errors: 0 };
+  const stats = { expired: 0, entriesExpired: 0, events: 0, offered: 0, released: 0, alerts: 0, drained: 0, errors: 0 };
   const count = (outcome) => {
     if (outcome === "offered") stats.offered += 1;
     if (outcome === "no_candidate" || outcome === "insufficient_time") stats.released += 1;
   };
-
-  for (let i = 0; i < BATCH_LIMIT; i += 1) {
-    const outcome = await attempt("slot_event", stats, processNextEvent);
-    if (outcome === null) break;
-    stats.events += 1;
-    count(outcome);
+  const expired = await attempt("list_expired", stats, () => offerRepository.listOverdue(BATCH_LIMIT));
+  for (const ref of expired || []) {
+    if (await attempt(`expire offer ${ref.id}`, stats, () => expireOffer(ref))) stats.expired += 1;
   }
-
+  const entries = await attempt("list_entries_expired", stats, () =>
+    offerRepository.listEntryExpirations(BATCH_LIMIT),
+  );
+  for (const ref of entries || []) {
+    if (await attempt(`expire entry ${ref.id}`, stats, () => expireEntry(ref))) stats.entriesExpired += 1;
+  }
+  const eventIds = await attempt("list_events", stats, () => slotEventRepository.listPendingIds(BATCH_LIMIT));
+  for (const id of eventIds || []) {
+    const outcome = await attempt(`slot_event ${id}`, stats, () => processNextEvent(id));
+    if (outcome !== null) {
+      stats.events += 1;
+      count(outcome);
+    }
+  }
   const slotIds = await attempt("list_rounds", stats, () =>
-    offerRepository.listSlotsNeedingOffer(BATCH_LIMIT),
+    config.waitlistEngineEnabled
+      ? offerRepository.listSlotsNeedingOffer(BATCH_LIMIT)
+      : offerRepository.listOpenRoundsForDrain(BATCH_LIMIT),
   );
   for (const slotId of slotIds || []) {
-    count(await attempt(`round slot ${slotId}`, stats, () => processRound(slotId)));
+    const outcome = await attempt(`round slot ${slotId}`, stats, () =>
+      config.waitlistEngineEnabled ? processRound(slotId) : drainRound(slotId),
+    );
+    if (!config.waitlistEngineEnabled && outcome) stats.drained += 1;
+    else count(outcome);
   }
+  if (config.waitlistEngineEnabled) {
+    const urgent = await attempt("list_urgent", stats, () => offerRepository.listUrgentToAlert(BATCH_LIMIT));
+    for (const ref of urgent || []) {
+      if (await attempt(`urgent offer ${ref.id}`, stats, () => alertUrgent(ref))) stats.alerts += 1;
+    }
+  }
+  console.info("[offerEngine]", stats);
   return stats;
 }
 

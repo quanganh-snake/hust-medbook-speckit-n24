@@ -149,3 +149,82 @@ export async function cancelAppointment(id) {
   toast("Đã hủy lịch hẹn");
   window.dispatchEvent(new CustomEvent("medbook:reload"));
 }
+
+let offerTimer = null;
+let offerGeneration = 0;
+
+export function stopOfferCountdown() {
+  offerGeneration += 1;
+  if (offerTimer !== null) window.clearInterval(offerTimer);
+  offerTimer = null;
+}
+
+function updateOfferCountdown() {
+  let active = false;
+  el("myOffers").querySelectorAll("[data-expires]").forEach((node) => {
+    const remaining = Math.max(0, Math.ceil((Date.parse(node.dataset.expires) - Date.now()) / 1000));
+    if (remaining > 0) active = true;
+    const minutes = Math.floor(remaining / 60);
+    const seconds = String(remaining % 60).padStart(2, "0");
+    node.textContent = remaining ? `Còn ${minutes}:${seconds} để trả lời` : "Đã hết thời gian trả lời";
+    const card = node.closest("[data-offer]");
+    card.querySelectorAll("button, select").forEach((control) => {
+      control.disabled = remaining === 0;
+    });
+  });
+  return active;
+}
+
+export async function loadMyOffers() {
+  if (state.user?.role !== "patient") return;
+  const userId = state.user.id;
+  stopOfferCountdown();
+  const generation = offerGeneration;
+  const offers = await api("/api/my-offers?status=pending");
+  if (generation !== offerGeneration || state.user?.id !== userId) return;
+  const list = el("myOffers");
+  list.innerHTML = offers.length
+    ? `<ul>${offers.map((offer) => `<li class="offer-card" data-offer="${escapeHtml(offer.id)}">
+        <strong>${escapeHtml(offer.doctorName)} · ${escapeHtml(offer.specialization)}</strong>
+        <span>Phòng ${escapeHtml(offer.room)} · ${escapeHtml(offer.date)} · ${escapeHtml(offer.startTime)}–${escapeHtml(offer.endTime)}</span>
+        <span class="offer-deadline" data-expires="${escapeHtml(offer.expiresAt)}"></span>
+        <label>Hình thức khám
+          <select data-offer-type="${escapeHtml(offer.id)}">
+            <option value="in_person">Khám trực tiếp</option>
+            <option value="online">Tư vấn online</option>
+          </select>
+        </label>
+        <div class="offer-actions">
+          <button class="btn btn--primary btn--sm" type="button" data-accept-offer="${escapeHtml(offer.id)}">Chấp nhận</button>
+          <button class="btn btn--quiet btn--sm" type="button" data-decline-offer="${escapeHtml(offer.id)}">Từ chối</button>
+        </div>
+        <p class="form-error hidden" role="alert" data-offer-error></p>
+      </li>`).join("")}</ul>`
+    : empty("Bạn chưa có đề xuất đang chờ. Tải lại để xem đề xuất mới.");
+  if (updateOfferCountdown()) {
+    offerTimer = window.setInterval(() => {
+      if (!updateOfferCountdown()) stopOfferCountdown();
+    }, 1000);
+  }
+}
+
+export async function respondToOffer(button, action) {
+  const card = button.closest("[data-offer]");
+  const error = card.querySelector("[data-offer-error]");
+  error.classList.add("hidden");
+  const buttons = card.querySelectorAll("button");
+  buttons.forEach((item) => { item.disabled = true; });
+  try {
+    const id = encodeURIComponent(card.dataset.offer);
+    const options = action === "accept"
+      ? { method: "POST", body: JSON.stringify({ type: card.querySelector("select").value }) }
+      : { method: "POST", body: "{}" };
+    await api(`/api/offers/${id}/${action}`, options);
+    toast(action === "accept" ? "Đã chấp nhận đề xuất lịch khám" : "Đã từ chối đề xuất");
+    window.dispatchEvent(new CustomEvent("medbook:reload"));
+  } catch (cause) {
+    error.textContent = cause.message;
+    error.classList.remove("hidden");
+    updateOfferCountdown();
+  }
+}

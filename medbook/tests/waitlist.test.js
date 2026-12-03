@@ -678,3 +678,169 @@ test("AC-04.2: staff are notified when a slot is filled, has no candidate or is 
   assert.equal(await slotStatus(lonely), "available");
   assert.equal(await slotStatus(soon), "available");
 });
+
+/* ───────────── Batch 3 — sweeper, thời gian, chế độ xả ───────────── */
+
+test("AC-03.2: an unanswered offer expires and the next patient receives it in the same tick", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  await sql("update offers set expires_at = now() - interval '1 second' where id = $1", [offerId]);
+  const stats = await offerEngine.tick();
+  assert.equal(stats.expired, 1);
+  assert.deepEqual((await offersOfSlot(slotId)).map((o) => [o.patientId, o.status]), [
+    [PATIENTS.huy, "expired"],
+    [PATIENTS.nam, "pending"],
+  ]);
+  const notes = await api(USERS.huy, "/api/notifications");
+  assert.equal(notes.body.data[0].type, "offer_expired");
+});
+
+test("AC-03.3: declining one slot does not exclude the patient from a later round for another slot", async () => {
+  const { offerId } = await heldOfferForHuy();
+  await api(USERS.huy, `/api/offers/${offerId}/decline`, { method: "POST", body: {} });
+  const second = await createSlot({ doctorId: DOCTORS.hung, start: "14:00", end: "14:30" });
+  await freeSlotEvent(second);
+  await offerEngine.tick();
+  assert.equal((await offersOfSlot(second))[0].patientId, PATIENTS.huy);
+});
+
+test("AC-03.4: after every candidate declined, round ends and slot reopens", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  await api(USERS.huy, `/api/offers/${offerId}/decline`, { method: "POST", body: {} });
+  await offerEngine.tick();
+  const namOffer = (await offersOfSlot(slotId))[1];
+  await api(USERS.nam, `/api/offers/${namOffer.id}/decline`, { method: "POST", body: {} });
+  await offerEngine.tick();
+  assert.equal(await slotStatus(slotId), "available");
+  assert.equal((await staffNotifications("no_candidate")).length, 1);
+  assert.equal((await sql("select status from offer_rounds where slot_id = $1", [slotId]))[0].status, "no_candidate");
+});
+
+test("AC-03.5: when lead time runs out between offers, no new patient is invited", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  await api(USERS.huy, `/api/offers/${offerId}/decline`, { method: "POST", body: {} });
+  await sql(
+    `update slots set
+       date = (now() at time zone 'Asia/Ho_Chi_Minh' + interval '90 minutes')::date,
+       start_time = (now() at time zone 'Asia/Ho_Chi_Minh' + interval '90 minutes')::time,
+       end_time = (now() at time zone 'Asia/Ho_Chi_Minh' + interval '120 minutes')::time
+     where id = $1`, [slotId],
+  );
+  await offerEngine.tick();
+  assert.equal((await offersOfSlot(slotId)).length, 1);
+  assert.equal(await slotStatus(slotId), "available");
+  assert.equal((await staffNotifications("insufficient_time")).length, 1);
+});
+
+test("AC-03.6: a newly overlapping appointment excludes the next candidate", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  await addEntry({ patientId: PATIENTS.nhi, priority: 3 });
+  await api(USERS.huy, `/api/offers/${offerId}/decline`, { method: "POST", body: {} });
+  const other = await createSlot({ doctorId: DOCTORS.mai, start: "10:15", end: "10:45" });
+  await bookDirectly(PATIENTS.nam, other);
+  await offerEngine.tick();
+  assert.equal((await offersOfSlot(slotId))[1].patientId, PATIENTS.nhi);
+});
+
+test("BR-08 / BR-25: expired date closes entry and cancels its pending offer, then invites next", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  await sql(
+    `update waitlist_entries set preferred_to =
+       (now() at time zone 'Asia/Ho_Chi_Minh')::date - 1
+     where patient_id = $1`, [PATIENTS.huy],
+  );
+  await offerEngine.tick();
+  assert.deepEqual((await offersOfSlot(slotId)).map((o) => [o.patientId, o.status]), [
+    [PATIENTS.huy, "cancelled"],
+    [PATIENTS.nam, "pending"],
+  ]);
+  assert.equal((await sql("select status from waitlist_entries where patient_id = $1", [PATIENTS.huy]))[0].status, "expired");
+  assert.equal((await sql("select end_reason from offers where id = $1", [offerId]))[0].end_reason, "entry_closed");
+  const notes = await api(USERS.huy, "/api/notifications");
+  assert.equal(notes.body.data[0].type, "offer_cancelled");
+});
+
+test("BR-33: urgent alert occurs once at half the actual offer window", async () => {
+  const { offerId } = await heldOfferForHuy();
+  // Window thực = 20 phút, chưa đến mốc 10 phút.
+  await sql("update offers set sent_at = now() - interval '9 minutes', expires_at = now() + interval '11 minutes' where id = $1", [offerId]);
+  await offerEngine.tick();
+  assert.equal((await staffNotifications("urgent_offer_pending")).length, 0);
+  await sql("update offers set sent_at = now() - interval '11 minutes', expires_at = now() + interval '9 minutes' where id = $1", [offerId]);
+  await offerEngine.tick();
+  await offerEngine.tick();
+  assert.equal((await staffNotifications("urgent_offer_pending")).length, 1);
+  assert.ok((await sql("select staff_alerted_at from offers where id = $1", [offerId]))[0].staff_alerted_at);
+});
+
+test("RD-05: drain mode makes no new offers, expires old ones and releases empty rounds", async () => {
+  const { slotId, offerId } = await heldOfferForHuy();
+  const second = await createSlot({ doctorId: DOCTORS.hung, start: "14:00", end: "14:30" });
+  await freeSlotEvent(second);
+  const before = process.env.WAITLIST_ENGINE_ENABLED;
+  process.env.WAITLIST_ENGINE_ENABLED = "false";
+  try {
+    await offerEngine.tick();
+    assert.equal((await offersOfSlot(second)).length, 0);
+    assert.equal(await slotStatus(second), "available");
+    assert.equal((await offersOfSlot(slotId))[0].status, "pending");
+    await sql("update offers set expires_at = now() - interval '1 second' where id = $1", [offerId]);
+    await offerEngine.tick();
+    assert.equal((await offersOfSlot(slotId))[0].status, "expired");
+    assert.equal(await slotStatus(slotId), "available");
+    assert.equal((await sql("select status from offer_rounds where slot_id = $1", [slotId]))[0].status, "stopped");
+    assert.equal((await offersOfSlot(slotId)).length, 1);
+  } finally {
+    if (before === undefined) delete process.env.WAITLIST_ENGINE_ENABLED;
+    else process.env.WAITLIST_ENGINE_ENABLED = before;
+  }
+});
+
+test("SC-003: invalid or excessive sweeper intervals fall back to 15 seconds", () => {
+  const config = require("../src/config");
+  const before = process.env.WAITLIST_SWEEP_INTERVAL_MS;
+  try {
+    for (const value of ["0", "-1", "60001", "not-a-number"]) {
+      process.env.WAITLIST_SWEEP_INTERVAL_MS = value;
+      assert.equal(config.sweepIntervalMs, 15000);
+    }
+    process.env.WAITLIST_SWEEP_INTERVAL_MS = "60000";
+    assert.equal(config.sweepIntervalMs, 60000);
+  } finally {
+    if (before === undefined) delete process.env.WAITLIST_SWEEP_INTERVAL_MS;
+    else process.env.WAITLIST_SWEEP_INTERVAL_MS = before;
+  }
+});
+
+test("T007: waitlist history retains priority reason and excludes other patients", async () => {
+  const waitlist = require("../src/repositories/waitlistRepository");
+  const nam = await addEntry({ patientId: PATIENTS.nam, priority: 3 });
+  await addEntry({ patientId: PATIENTS.nhi, priority: 1 });
+  await api(USERS.staff, `/api/waitlist/${nam.id}/priority`, {
+    method: "PATCH", body: { priority: 2, reason: "Bác sĩ đánh giá lại" },
+  });
+  const mine = await waitlist.listByPatient(PATIENTS.nam);
+  assert.deepEqual(mine.map((e) => e.id), [nam.id]);
+  const history = await waitlist.history(nam.id);
+  assert.equal(history.priorityChanges.length, 1);
+  assert.equal(history.priorityChanges[0].reason, "Bác sĩ đánh giá lại");
+  assert.deepEqual(history.offers, []);
+});
+
+test("T011 / BR-03: settings audit changes atomically, repeated seed leaves edited settings intact", async () => {
+  const settings = require("../src/repositories/settingsRepository");
+  const { withTransaction } = require("../src/db/pool");
+  const { seed } = require("../src/db/seed");
+  const updated = await withTransaction((client) =>
+    settings.update(client, { responseMinutes: 20, minLeadMinutes: 150, changedBy: USERS.admin }));
+  assert.equal(updated.responseMinutes, 20);
+  assert.equal(updated.minLeadMinutes, 150);
+  const changes = await settings.history();
+  assert.deepEqual(changes.map((c) => [c.field, c.oldValue, c.newValue]).sort(), [
+    ["min_lead_minutes", 120, 150],
+    ["response_minutes", 15, 20],
+  ]);
+  await seed();
+  const afterSeed = await settings.get();
+  assert.equal(afterSeed.responseMinutes, 20);
+  assert.equal(afterSeed.minLeadMinutes, 150);
+});

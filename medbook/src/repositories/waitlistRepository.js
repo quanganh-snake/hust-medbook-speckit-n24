@@ -107,6 +107,33 @@ async function close(client, id, status) {
   return result.rows[0] || null;
 }
 
+/** US-13: nguồn dữ liệu cho mục chờ của bệnh nhân; service P2 sẽ bỏ trường priority. */
+async function listByPatient(patientId) {
+  return query(
+    entrySelect("where e.patient_id = $1"),
+    [patientId],
+  );
+}
+
+/** US-08: lịch sử đề xuất và đổi ưu tiên của một mục chờ, mới nhất trước. */
+async function history(entryId) {
+  const [offers, priorityChanges] = await Promise.all([
+    query(
+      `select id, slot_id as "slotId", status, sent_at as "sentAt",
+         expires_at as "expiresAt", ended_at as "endedAt", end_reason as "endReason"
+       from offers where entry_id = $1 order by sent_at desc, id desc`,
+      [entryId],
+    ),
+    query(
+      `select id, old_priority as "oldPriority", new_priority as "newPriority",
+         reason, changed_by as "changedBy", changed_at as "changedAt"
+       from priority_changes where entry_id = $1 order by changed_at desc, id desc`,
+      [entryId],
+    ),
+  ]);
+  return { offers, priorityChanges };
+}
+
 module.exports = {
   QUEUE_ORDER,
   findDetailedById,
@@ -118,4 +145,6 @@ module.exports = {
   updatePriority,
   insertPriorityChange,
   close,
+  listByPatient,
+  history,
 };

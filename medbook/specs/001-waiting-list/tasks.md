@@ -34,11 +34,11 @@ description: "Tasks for 001-waiting-list — Dynamic Appointment Rescheduling & 
 
 - [X] T005 Mở rộng `src/db/migrate.js`: CHECK vai trò 4 giá trị (drop/add constraint idempotent), `users.doctor_id` + chỉ mục duy nhất từng phần; tạo ENT-01…ENT-08 với mọi CHECK và chỉ mục của data-model.md (gồm `one_open_round_per_slot`, `one_pending_offer_per_slot`, `one_pending_offer_per_patient`, `one_waiting_entry_per_patient_specialization`); chỉ mục `slots(doctor_id, date)`, `appointments(patient_id)` (R-19)
 - [X] T006 Mở rộng `src/db/seed.js`: 6 tài khoản `doctor` (id 9–14, `doctor_id` 1–6), 1 `admin` (id 15), `waitlist_settings` (15, 120) — `on conflict do nothing`; `resetData` truncate thêm 8 bảng mới; đặt lại sequence `users_id_seq` (BR-30, FR-023)
-- [ ] T007 [P] Tạo `src/repositories/waitlistRepository.js`: create, findById, findForUpdate, listOrdered (một hàm SQL thứ tự xét dùng chung cho US-09 và bộ chọn — 10 §4 (2)), countWaitingInSpecialization, updatePriority + insert `priority_changes`, close (update có điều kiện `status='waiting'`), listByPatient, history
-- [ ] T008 [P] Tạo `src/repositories/offerRepository.js`: openRound, findOpenRoundForUpdate, endRound (có điều kiện), createOffer, findOfferForUpdate, transitionOffer (update `where status='pending' returning`), findCandidate(slotCtx, roundId) theo BR-10 a–g + BR-26, BR-28, thứ tự BR-11; listPendingForStaff, listByPatient, listOverdue, listUrgentToAlert, listOpenRoundsWithoutOffer
-- [X] T009 [P] Tạo `src/repositories/slotEventRepository.js`: insert(client, {slotId, source, roundId}) — `hold_applied` suy ra từ `roundId` (CHECK ở ENT-03), claimBatch (`for update skip locked`), markProcessed
-- [X] T010 [P] Tạo `src/repositories/notificationRepository.js`: insert(client, {recipientUserId | recipientRole, type, message, offerId, slotId}) với nội dung tiếng Việt cố định theo type; listForUser(user) 50 mới nhất
-- [ ] T011 [P] Tạo `src/repositories/settingsRepository.js` (get, update + `settings_changes`, history) và `src/repositories/patientRepository.js` (list)
+- [X] T007 [P] `src/repositories/waitlistRepository.js`: create, findDetailedById, findForUpdate, listQueue (`QUEUE_ORDER` dùng chung với bộ chọn), hasWaitingInSpecialization, updatePriority + priority_changes, close có điều kiện, listByPatient, history
+- [X] T008 [P] `src/repositories/offerRepository.js`: openRound, findOpenRoundForUpdate, endRound có điều kiện, createOffer, findOfferForUpdate, endOffer (`where status='pending' returning`), findCandidate theo BR-10 a–g + BR-26/28, thứ tự BR-11; listForStaff, listByPatient, listOverdue, listUrgentToAlert, listSlotsNeedingOffer
+- [X] T009 [P] `src/repositories/slotEventRepository.js`: insert(client, {slotId, source, roundId}) — `hold_applied` suy ra từ `roundId` (CHECK ENT-03); listPendingIds + claimById (`for update skip locked`, mỗi event giao dịch riêng, lỗi một event không chặn event khác), markProcessed
+- [X] T010 [P] `src/repositories/notificationRepository.js`: notifyPatient / notifyDoctor / notifyStaff (cùng giao dịch), nội dung tiếng Việt ở `utils/notificationTemplates.js`, listForUser(user) 50 mới nhất
+- [X] T011 [P] `src/repositories/settingsRepository.js` (get, update + settings_changes, history) và `src/repositories/patientRepository.js` (list)
 - [X] T012 Mở rộng `src/repositories/slotRepository.js`: `findForUpdateWithContext(client, id)` trả doctor, specialization, `slot_start_at = (date + start_time) at time zone 'Asia/Ho_Chi_Minh'` (BR-23, R-08); `updateTimesAndStatus(client, …)` cho `updateSlot` trong giao dịch
 - [X] T013 Mở rộng `src/repositories/appointmentRepository.js`: `countOverlapping(client, patientId, slotId)` (lịch hoạt động chồng giờ, cùng ngày), `countActiveInSpecialization(client, patientId, specializationId)`, `listByDoctor(doctorId, date)` không `patientPhone`
 - [X] T014 Tạo `src/routes/_wrap.js`: bọc lỗi không có `statusCode` thành `httpError(500, "Lỗi máy chủ")` cho router mới, không đụng error handler cũ (S-05, C-08)
@@ -103,9 +103,9 @@ description: "Tasks for 001-waiting-list — Dynamic Appointment Rescheduling & 
 
 ## Phase 9: User Story 7 — US-03 Chuyển người tiếp theo khi từ chối / hết hạn (P1)
 
-- [ ] T035 [P] [US7] Test AC-03.2 (hết hạn không thao tác, người tiếp theo được mời trong cùng `tick`), AC-03.3, AC-03.4, AC-03.5, AC-03.6, BR-33 (Khẩn chờ ≥ X/2 ⇒ 1 thông báo staff), chế độ xả RD-05
-- [ ] T036 [US7] `offerEngine.expireOffers`, `expireEntries` (BR-08, 25), `alertUrgent` (BR-33 — ngưỡng = nửa khoảng trả lời thực của đề xuất, Human chốt Bước 2.2), chế độ xả khi `WAITLIST_ENGINE_ENABLED=false` (đóng vòng không còn đề xuất, nhả slot) trong `src/services/offerEngine.js`
-- [ ] T037 [US7] `src/jobs/offerSweeper.js`: `start()` chạy `tick()` ngay rồi `setInterval`, `stop()`; `server.js start()` gọi sweeper (test không gọi `start()`) — BR-32, AD-03
+- [X] T035 [P] [US7] Test AC-03.2 (hết hạn không thao tác, người tiếp theo được mời trong cùng `tick`), AC-03.3, AC-03.4, AC-03.5, AC-03.6, BR-33 (Khẩn chờ ≥ X/2 ⇒ 1 thông báo staff), chế độ xả RD-05
+- [X] T036 [US7] `offerEngine.expireOffers`, `expireEntries` (BR-08, 25), `alertUrgent` (BR-33 — ngưỡng = nửa khoảng trả lời thực của đề xuất, Human chốt Bước 2.2), chế độ xả khi `WAITLIST_ENGINE_ENABLED=false` (đóng vòng không còn đề xuất, nhả slot) trong `src/services/offerEngine.js`
+- [X] T037 [US7] `src/jobs/offerSweeper.js`: `start()` chạy `tick()` ngay rồi `setInterval`, `stop()`; `server.js start()` gọi sweeper (test không gọi `start()`) — BR-32, AD-03
 
 ---
 
@@ -118,9 +118,9 @@ description: "Tasks for 001-waiting-list — Dynamic Appointment Rescheduling & 
 
 ## Phase 11: Giao diện cho luồng MVP (P1)
 
-- [ ] T040 [US1] `public/index.html`, `public/js/views/staff.js`, `public/js/state.js`: panel "Danh sách chờ" (form thêm: bệnh nhân, chuyên khoa, bác sĩ tùy chọn, ưu tiên, khoảng ngày; bảng theo thứ tự xét; đổi ưu tiên có lý do), "Đề xuất đang chờ", thông báo; slot đang giữ hiển thị "Đang giữ cho danh sách chờ"
-- [ ] T041 [US4] `public/index.html`, `public/js/views/patient.js`: thẻ đề xuất (bác sĩ, phòng, ngày giờ, **đồng hồ đếm ngược** tới `expiresAt`, chọn hình thức, Chấp nhận / Từ chối), thông báo
-- [ ] T042 `public/js/main.js`: nạp đề xuất / thông báo trong `loadAll`; làm mới sau thao tác bằng `medbook:reload`
+- [X] T040 [US1] `public/index.html`, `public/js/views/staff.js`, `public/js/state.js`: panel "Danh sách chờ" (form thêm: bệnh nhân, chuyên khoa, bác sĩ tùy chọn, ưu tiên, khoảng ngày; bảng theo thứ tự xét; đổi ưu tiên có lý do), "Đề xuất đang chờ", thông báo; slot đang giữ hiển thị "Đang giữ cho danh sách chờ"
+- [X] T041 [US4] `public/index.html`, `public/js/views/patient.js`: thẻ đề xuất (bác sĩ, phòng, ngày giờ, **đồng hồ đếm ngược** tới `expiresAt`, chọn hình thức, Chấp nhận / Từ chối), thông báo
+- [X] T042 `public/js/main.js`: nạp đề xuất / thông báo trong `loadAll`; làm mới sau thao tác bằng `medbook:reload`
 
 **Checkpoint MVP**: kịch bản quickstart §2 bước 1–5 chạy được bằng giao diện.
 

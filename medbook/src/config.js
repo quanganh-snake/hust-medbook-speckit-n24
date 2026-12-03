@@ -3,8 +3,8 @@ const MAX_SWEEP_INTERVAL_MS = 60000;
 
 // Chu kỳ > 60 s làm hỏng SC-003 (hết hạn được xử lý trong ≤ 1 phút) nên bị thay bằng mặc định.
 function sweepIntervalMs(raw) {
-  const value = Number.parseInt(raw, 10);
-  if (!Number.isFinite(value) || value <= 0 || value > MAX_SWEEP_INTERVAL_MS) {
+  const value = raw === undefined ? NaN : Number(raw);
+  if (!Number.isInteger(value) || value <= 0 || value > MAX_SWEEP_INTERVAL_MS) {
     return DEFAULT_SWEEP_INTERVAL_MS;
   }
   return value;

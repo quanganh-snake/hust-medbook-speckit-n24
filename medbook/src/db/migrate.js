@@ -53,6 +53,8 @@ async function migrate() {
     create unique index if not exists one_active_appointment_per_slot
       on appointments(slot_id)
       where status in ('booked', 'confirmed');
+    create index if not exists slots_doctor_date on slots(doctor_id, date);
+    create index if not exists appointments_patient on appointments(patient_id);
 
     -- 001-waiting-list (data-model.md §1–2). Mọi lệnh idempotent.
     alter table users drop constraint if exists users_role_check;

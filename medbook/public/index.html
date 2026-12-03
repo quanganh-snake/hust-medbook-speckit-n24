@@ -191,12 +191,27 @@
           <section class="panel">
             <header class="panel-head">
               <div>
+                <h2>Đề xuất lịch khám</h2>
+                <p>Chọn hình thức và trả lời trước khi hết hạn.</p>
+              </div>
+              <button id="refreshMyOffers" class="btn btn--quiet" type="button">Tải lại</button>
+            </header>
+            <div id="myOffers" class="offer-list"></div>
+          </section>
+
+          <section class="panel">
+            <header class="panel-head">
+              <div>
                 <h2>Lịch của tôi</h2>
                 <p>Theo dõi trạng thái và hủy lịch khi cần.</p>
               </div>
               <button id="refreshMyAppointments" class="btn btn--quiet" type="button">Tải lại</button>
             </header>
             <div id="myAppointments" class="rail-wrap"></div>
+          </section>
+          <section class="panel">
+            <header class="panel-head"><div><h2>Thông báo</h2><p>Thông tin mới nhất về lịch khám của bạn.</p></div></header>
+            <div id="patientNotifications" class="notification-list"></div>
           </section>
         </section>
 
@@ -256,6 +271,52 @@
 
               <div id="manageSlots" class="rail-wrap"></div>
             </section>
+          </div>
+          <section class="panel">
+            <header class="panel-head">
+              <div><h2>Danh sách chờ</h2><p>Thêm bệnh nhân và theo dõi thứ tự xét đề xuất.</p></div>
+              <button id="refreshWaitlist" class="btn btn--quiet" type="button">Tải lại</button>
+            </header>
+            <form id="waitlistForm" class="newslot">
+              <div class="waitlist-fields">
+                <label class="field"><span class="field-label">Bệnh nhân</span><select id="waitlistPatient" required></select></label>
+                <label class="field"><span class="field-label">Chuyên khoa</span><select id="waitlistSpecialization" required></select></label>
+                <label class="field"><span class="field-label">Bác sĩ (tùy chọn)</span><select id="waitlistDoctor"><option value="">Bất kỳ bác sĩ nào</option></select></label>
+                <label class="field"><span class="field-label">Mức ưu tiên</span><select id="waitlistPriority" required><option value="3">Thường</option><option value="2">Cao</option><option value="1">Khẩn</option></select></label>
+                <label class="field"><span class="field-label">Từ ngày (tùy chọn)</span><input id="waitlistFrom" type="date" /></label>
+                <label class="field"><span class="field-label">Đến ngày (tùy chọn)</span><input id="waitlistTo" type="date" /></label>
+              </div>
+              <p id="waitlistError" class="form-error hidden" role="alert"></p>
+              <button class="btn btn--primary" type="submit">Thêm vào danh sách chờ</button>
+            </form>
+            <div class="queue-wrap">
+              <table class="queue-table">
+                <thead><tr><th scope="col">Thứ tự</th><th scope="col">Bệnh nhân</th><th scope="col">Chuyên khoa / bác sĩ</th><th scope="col">Khoảng ngày</th><th scope="col">Ưu tiên và lý do đổi</th></tr></thead>
+                <tbody id="waitlistRows"></tbody>
+              </table>
+              <p id="waitlistEmpty" class="empty hidden">Chưa có ai trong danh sách chờ. Thêm bệnh nhân bằng biểu mẫu phía trên.</p>
+            </div>
+          </section>
+
+          <div class="cols">
+            <section class="panel">
+              <header class="panel-head"><div><h2>Đề xuất đang chờ</h2><p>Các khung giờ đang giữ cho bệnh nhân trả lời.</p></div><button id="refreshStaffOffers" class="btn btn--quiet" type="button">Tải lại</button></header>
+              <div id="staffOffers" class="offer-list"></div>
+            </section>
+            <section class="panel">
+              <header class="panel-head"><div><h2>Thông báo</h2><p>Cập nhật điều phối mới nhất.</p></div></header>
+              <div id="staffNotifications" class="notification-list"></div>
+            </section>
+          </div>
+        </section>
+        <section id="otherRoleView" class="view hidden" aria-label="Vai trò chưa có giao diện">
+          <div class="panel">
+            <header class="panel-head">
+              <div>
+                <h2>Chưa có giao diện cho vai trò này</h2>
+                <p>Bạn đã đăng nhập. Vui lòng sử dụng tài khoản bệnh nhân hoặc nhân viên để dùng giao diện đặt lịch hiện tại.</p>
+              </div>
+            </header>
           </div>
         </section>
       </main>
