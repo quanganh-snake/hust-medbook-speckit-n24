@@ -71,7 +71,15 @@ async function processNextEvent(eventId) {
 
     const slot = await slotRepository.findForUpdateWithContext(client, event.slotId);
     let round = await offerRepository.findOpenRoundForUpdate(client, event.slotId);
-    if (config.waitlistEngineEnabled && !round && event.roundId === null && slot.status === "available") {
+    // CR-01: sự kiện không giữ slot chỉ mở vòng khi lúc này đã có người chờ cùng chuyên khoa;
+    // nếu không, slot giữ nguyên `available` như hành vi cũ của HT-API-16 / HT-API-11.
+    if (
+      config.waitlistEngineEnabled &&
+      !round &&
+      event.roundId === null &&
+      slot.status === "available" &&
+      (await waitlistRepository.hasWaitingInSpecialization(client, slot.specializationId))
+    ) {
       await slotRepository.updateStatus(client, slot.id, "booked");
       round = await offerRepository.openRound(client, slot.id);
     }
@@ -221,7 +229,8 @@ async function runOnce() {
       if (await attempt(`urgent offer ${ref.id}`, stats, () => alertUrgent(ref))) stats.alerts += 1;
     }
   }
-  console.info("[offerEngine]", stats);
+  // CR-07: chỉ ghi log khi lượt có việc (RD-04), tránh một dòng mỗi 15 giây lúc rảnh.
+  if (Object.values(stats).some((value) => value > 0)) console.info("[offerEngine]", stats);
   return stats;
 }
 

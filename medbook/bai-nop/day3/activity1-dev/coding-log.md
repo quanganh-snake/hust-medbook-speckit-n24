@@ -148,3 +148,17 @@ Browser WebKit http://localhost:4300 → staff tạo mục chờ Nam, thêm/ch�
 ### Developer decisions
 
 Chấp nhận B3-1…B3-6, commit Batch 3 và chuyển sang Bước 4. — Tống Bá Quang Anh — 2026-12-03
+
+## Fixes from review (Bước 5.2)
+
+**Ngày:** 2026-12-03 · Phạm vi: chỉ các mục Decision = Accept **và** FIX NOW trong `review-report.md`.
+
+| ID | Sửa | Test chứng minh |
+| --- | --- | --- |
+| CR-01 (High) | `src/services/offerEngine.js` `processNextEvent`: sự kiện không giữ slot chỉ mở vòng khi `hasWaitingInSpecialization` — hủy lịch thường không còn bị giữ slot / thông báo "không có ứng viên" | `CR-01: a cancellation with nobody waiting stays bookable…` |
+| CR-02 (Medium) | `server.js` error handler: `status >= 500` ⇒ `"Lỗi máy chủ"`; 4xx giữ thông báo cũ | `CR-02: unexpected database errors on legacy endpoints…` |
+| CR-07 (Low) | `offerEngine.runOnce`: chỉ `console.info` khi có ít nhất một số đếm > 0 | `CR-07: an idle engine tick writes no log line` |
+
+**Kiểm tra:** `npm test` 69/69 pass · `npm run lint` 0 lỗi. TECH DEBT (CR-03…06, 08, 09) giữ nguyên, ghi vào `dev-handoff.md`.
+
+**Bài học:** CR-01 là lỗi mà 66 test không bắt được — test `HT-API-16 …keeps the old behaviour` chỉ kiểm trạng thái **trước** khi engine chạy. Review đọc code tìm ra; test mới kiểm cả sau `tick()`.

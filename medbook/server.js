@@ -48,7 +48,8 @@ app.get("*", (req, res) => {
 app.use((error, req, res, _next) => {
   const status = error.statusCode || 500;
   if (status >= 500) console.error(error);
-  res.status(status).json({ error: error.message || "Lỗi máy chủ" });
+  // CR-02 (C-08): lỗi 5xx không trả thông báo nội bộ (PostgreSQL) cho client.
+  res.status(status).json({ error: status >= 500 ? "Lỗi máy chủ" : error.message });
 });
 
 async function migrateAndSeed(options = {}) {

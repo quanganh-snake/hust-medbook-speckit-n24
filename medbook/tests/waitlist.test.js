@@ -844,3 +844,51 @@ test("T011 / BR-03: settings audit changes atomically, repeated seed leaves edit
   assert.equal(afterSeed.responseMinutes, 20);
   assert.equal(afterSeed.minLeadMinutes, 150);
 });
+
+/* ───────────── Fixes from review (Bước 5.2) ───────────── */
+
+test("CR-01: a cancellation with nobody waiting stays bookable and does not notify staff after the engine runs", async () => {
+  const slotId = await createSlot({ doctorId: DOCTORS.tuan });
+  const appointmentId = await bookDirectly(PATIENTS.linh, slotId);
+  await api(USERS.linh, `/api/appointments/${appointmentId}/cancel`, { method: "POST", body: {} });
+
+  await offerEngine.tick();
+
+  assert.equal(await slotStatus(slotId), "available");
+  assert.equal((await sql("select 1 from offer_rounds where slot_id = $1", [slotId])).length, 0);
+  assert.equal((await staffNotifications("no_candidate")).length, 0);
+  assert.ok((await sql("select processed_at from slot_events where slot_id = $1", [slotId]))[0].processed_at);
+  const booking = await api(USERS.nam, "/api/appointments", { method: "POST", body: { slotId, type: "in_person" } });
+  assert.equal(booking.status, 201);
+});
+
+test("CR-02: unexpected database errors on legacy endpoints return a generic message and roll back", async () => {
+  const waitlistRepository = require("../src/repositories/waitlistRepository");
+  const original = waitlistRepository.hasWaitingInSpecialization;
+  const originalError = console.error;
+  waitlistRepository.hasWaitingInSpecialization = async () => {
+    throw new Error('relation "waitlist_entries" does not exist');
+  };
+  console.error = () => {};
+  try {
+    const { status, body } = await api(USERS.an, "/api/appointments/1/cancel", { method: "POST", body: {} });
+    assert.equal(status, 500);
+    assert.deepEqual(body, { error: "Lỗi máy chủ" });
+  } finally {
+    waitlistRepository.hasWaitingInSpecialization = original;
+    console.error = originalError;
+  }
+  assert.equal((await sql("select status from appointments where id = 1"))[0].status, "booked");
+});
+
+test("CR-07: an idle engine tick writes no log line", async () => {
+  const originalInfo = console.info;
+  const lines = [];
+  console.info = (...args) => lines.push(args);
+  try {
+    await offerEngine.tick();
+  } finally {
+    console.info = originalInfo;
+  }
+  assert.deepEqual(lines, []);
+});
