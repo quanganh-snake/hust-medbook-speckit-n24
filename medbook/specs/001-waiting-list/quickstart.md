@@ -16,12 +16,12 @@ Biến môi trường mới: `WAITLIST_ENGINE_ENABLED` (mặc định `true`; `f
 
 ## 2. Kịch bản thủ công (luồng chính)
 
-1. `mai.staff@medbook.local` → Danh sách chờ → thêm **Lê Quang Huy**, Tim mạch, mức **Khẩn**; thêm **Nguyễn Minh An**, Tim mạch, mức **Cao**.
+1. `mai.staff@medbook.local` → Danh sách chờ → thêm **Lê Quang Huy**, Tim mạch, mức **Khẩn**; thêm **Đỗ Hoàng Nam**, Tim mạch, mức **Cao**. (Không dùng Nguyễn Minh An: seed có lịch `booked` Tim mạch của An ⇒ BR-07 từ chối — T057.)
 2. `linh@medbook.local` đặt một slot của BS Tuấn (Tim mạch) **sau hiện tại ≥ 2 giờ**, rồi hủy.
-3. `huy@medbook.local` thấy thẻ đề xuất (bác sĩ, phòng, ngày giờ, hạn 15 phút) và thông báo "đề xuất mới". `nam@medbook.local` **không** thấy slot đó trong danh sách trống.
-4. Huy bấm **Từ chối** → `an@medbook.local` có đề xuất mới ngay.
-5. An bấm **Chấp nhận** (online) → "Lịch của tôi" có lịch Chờ xác nhận; Mai thấy thông báo "slot đã được lấp"; `bs.tuan@medbook.local` thấy thông báo và lịch trong màn hình bác sĩ (không có số điện thoại).
-6. `admin@medbook.local` đổi thời gian phản hồi thành 70 → bị từ chối; đổi thành 10 → thành công, lịch sử ghi nhận.
+3. `huy@medbook.local` thấy thẻ đề xuất (bác sĩ, phòng, ngày giờ, hạn 15 phút) và thông báo "đề xuất mới". `nhi@medbook.local` **không** thấy slot đó trong danh sách trống.
+4. Huy bấm **Từ chối** → `nam@medbook.local` có đề xuất mới ngay.
+5. Nam bấm **Chấp nhận** (online) → "Lịch của tôi" có lịch Chờ xác nhận; Mai thấy thông báo "slot đã được lấp". *(P2 — T050:* `bs.tuan@medbook.local` *thấy thông báo và lịch trong màn hình bác sĩ, không có số điện thoại.)*
+6. *(P3 — T049:* `admin@medbook.local` *đổi thời gian phản hồi thành 70 → bị từ chối; đổi thành 10 → thành công, lịch sử ghi nhận.)*
 
 ## 3. Kịch bản tự động bắt buộc (`tests/waitlist.test.js`)
 

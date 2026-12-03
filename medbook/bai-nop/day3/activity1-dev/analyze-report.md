@@ -81,3 +81,19 @@
 Kết quả lượt 2: CRITICAL 0 · HIGH 1 (A2, chờ Human) · MEDIUM 0 · LOW 2 (ghi nhận). Không thêm quy tắc nghiệp vụ ngoài Clarifications. Không sửa mã nguồn.
 
 **Bước 2.2:** A2 đã được Human chốt (nửa khoảng trả lời thực của đề xuất) → `spec.md` FR-025 + Clarifications Day 3; T036 bỏ cờ chờ. Kết quả cuối: CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 2 (ghi nhận).
+
+## Lần 3 — sau `/speckit-converge` (Bước 6.1, 2026-12-03)
+
+**Converge** (đối chiếu `spec.md`, `plan.md`, `tasks.md`, constitution với code tại `f7c6040`): kiểm 26 FR, 5 SC (SC-005 là chỉ số sau triển khai — bỏ qua), 37 AC MVP + AC P2/P3, 8 nguyên tắc. Thêm **Phase 16: Convergence** (T057–T061) vào `tasks.md`:
+
+| ID | Loại | Mức | Nguồn | Xử lý |
+| --- | --- | --- | --- | --- |
+| T057 | contradicts | MEDIUM | US1/AC3 · `quickstart.md` §2 thêm An vào danh sách chờ, nhưng seed An có lịch Tim mạch ⇒ BR-07 từ chối | **Đã làm** — đổi sang Nam; bước bác sĩ / admin ghi rõ P2/P3 |
+| T058 | partial | LOW | `contracts/api.md` lệch code (404 chuyên khoa, 400 status, 5xx chung, HT-API-11 body rỗng) | **Đã làm** |
+| T059 | partial | LOW | FR-022 — review CR-06 | TECH DEBT (Human Accept ở Bước 5.1) |
+| T060 | partial | LOW | T040 / FR-013 — review CR-05 | TECH DEBT |
+| T061 | partial | MEDIUM | FR-014 / BR-28 — review CR-03, cần BA | TECH DEBT |
+
+Ngoài phạm vi MVP (đã có task, không thêm mới): FR-002, 003, 016, 021, 026, FR-006 (Đã rời / Đã gỡ) → T043–T052; T053–T055 polish. Constitution I–VIII: không vi phạm (không có finding CRITICAL).
+
+**Analyze lại** sau T057–T058 (chỉ sửa tài liệu): CRITICAL 0 · HIGH 0 · MEDIUM 0 mở (T061 đã ghi nhận TECH DEBT) · LOW 2 (T059, T060 TECH DEBT). spec ↔ contracts ↔ code nhất quán cho phạm vi MVP.

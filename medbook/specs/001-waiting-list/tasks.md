@@ -183,3 +183,13 @@ T007 waitlistRepository · T008 offerRepository · T009 slotEventRepository · T
 
 - **MVP** = Phase 1–11 (8 story Must, đúng PrioritizedBacklog). Dừng kiểm chứng sau mỗi đợt.
 - **Đợt triển khai (theo HUONG-DAN §5 Bước 3)**: Batch 1 = Phase 1–2 + T016–T017, T019, T022 (migration, repository, Offer Engine) · Batch 2 = T023–T025, T027–T034 (hook sau commit, chấp nhận / từ chối, xung đột, đồng thời) · Batch 3 = T035–T042 (sweeper, API còn lại, UI). P2 / P3 (Phase 12–14) theo quyết định nhóm ở `task-plan.md`.
+
+---
+
+## Phase 16: Convergence
+
+- [X] T057 Sửa `quickstart.md` §2 bước 1, 4, 5: dùng **Đỗ Hoàng Nam** thay **Nguyễn Minh An** (seed An có lịch `booked` Tim mạch ⇒ BR-07 từ chối tạo mục chờ); ghi chú bước 5 (màn hình bác sĩ) và bước 6 (admin) thuộc T050 / T049 per US1/AC3 (contradicts)
+- [X] T058 Đồng bộ `contracts/api.md` với code: API-02 thêm 404 `Không tìm thấy chuyên khoa`; API-03 400 `Trạng thái mục chờ không hợp lệ`; API-07 / API-11 `?status=` + 400 `Trạng thái đề xuất không hợp lệ`; API-12 kiểm hình thức (400) trước sở hữu (404); HT-API-11 slot đang giữ + body rỗng ⇒ 200 không đổi; mọi lỗi 5xx (kể cả endpoint cũ) trả `Lỗi máy chủ` (review CR-02) per plan: contracts (partial)
+- [ ] T059 [TECH DEBT — review CR-06] `waitlistService.createEntry` lấy "hôm nay (UTC+7)" từ CSDL thay vì đồng hồ Node per FR-022 (partial)
+- [ ] T060 [TECH DEBT — review CR-05] UI staff hiển thị "Đang giữ cho danh sách chờ" cho mọi slot có vòng `open` (kể cả chưa có đề xuất pending) per T040 / FR-013 (partial)
+- [ ] T061 [TECH DEBT — review CR-03, cần BA xác nhận] Quyết định BR-28 có áp dụng lúc chấp nhận; nếu có, `offerService.accept` từ chối khi bệnh nhân đã có lịch hoạt động cùng chuyên khoa per FR-014 (partial)
