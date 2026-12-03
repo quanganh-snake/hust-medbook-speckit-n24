@@ -146,9 +146,11 @@ def arrow(slide, x1, y1, x2, y2, color=MUTED, width=1.5, dash=False, head=True):
 
 
 def table(slide, x, y, w, rows, col_w, size=11, row_h=0.32, header_fill=BRAND, header_color=WHITE,
-          zebra=True, fills=None, bold_first_col=False, aligns=None):
+          zebra=True, fills=None, bold_first_col=False, aligns=None, header_h=None):
     nrows, ncols = len(rows), len(rows[0])
-    gf = slide.shapes.add_table(nrows, ncols, Inches(x), Inches(y), Inches(w), Inches(row_h * nrows))
+    header_h = header_h or row_h
+    gf = slide.shapes.add_table(nrows, ncols, Inches(x), Inches(y), Inches(w),
+                                Inches(header_h + row_h * (nrows - 1)))
     tbl = gf.table
     tblPr = tbl._tbl.tblPr
     tblPr.set("bandRow", "0")
@@ -156,7 +158,7 @@ def table(slide, x, y, w, rows, col_w, size=11, row_h=0.32, header_fill=BRAND, h
     for i, cw in enumerate(col_w):
         tbl.columns[i].width = Inches(cw)
     for r in range(nrows):
-        tbl.rows[r].height = Inches(row_h)
+        tbl.rows[r].height = Inches(header_h if r == 0 else row_h)
         for c in range(ncols):
             cell = tbl.cell(r, c)
             cell.margin_left = cell.margin_right = Inches(0.07)
@@ -309,15 +311,21 @@ s = new_slide("Phần 1 · Input từ Day 2", "Input 1 — Requirement Package",
     "→ AI review tìm 23 vấn đề → backlog MoSCoW, Must = 8 US. "
     "Human chốt 35 quyết định; 2 lần khác khuyến nghị AI: D-01 thêm vai trò doctor/admin, US-05 lên Must vì liên quan an toàn người bệnh. "
     "Bên phải: mỗi loại artefact được dùng ở đâu trong Day 3."))
-funnel = [("Problem", "6 pain point"), ("Làm rõ", "26 câu hỏi"), ("BR", "34 rules"),
-          ("User Story", "18 US"), ("AC", "29 AC"), ("Review", "23 vấn đề"),
-          ("Backlog", "Must 8 US")]
-for i, (t, n) in enumerate(funnel):
-    x = 0.6 + i * 1.73
-    s_ = rect(s, x, 1.5, 1.68, 1.3, fill=BRAND if i in (2, 4) else BRAND_TINT, border=None,
-              shape=MSO_SHAPE.CHEVRON if i else MSO_SHAPE.PENTAGON, align=PP_ALIGN.CENTER, pad=0.3 if i else 0.1,
-              paras=[(t, {"size": 12, "bold": True, "color": WHITE if i in (2, 4) else BRAND}),
-                     (n, {"size": 13, "bold": True, "color": WHITE if i in (2, 4) else INK})], space=2)
+# Ô chữ nhật + mũi tên rời (không dùng hình chevron: phần khuyết của chevron đè lên chữ).
+funnel = [("Problem", "6", "pain point"), ("Làm rõ", "26", "câu hỏi"), ("Rules", "34", "BR"),
+          ("User Story", "18", "US"), ("Acceptance", "29", "AC"), ("Review", "23", "vấn đề"),
+          ("Backlog", "8", "US Must")]
+for i, (t, n, u) in enumerate(funnel):
+    x = 0.6 + i * 1.77
+    hi = i in (2, 4)
+    rect(s, x, 1.45, 1.5, 1.45, fill=BRAND if hi else BRAND_TINT, border=None, radius=0.1,
+         align=PP_ALIGN.CENTER, pad=0.05, paras=[
+             (t, {"size": 11, "bold": True, "color": BRAND_TINT if hi else BRAND}),
+             (n, {"size": 26, "bold": True, "color": WHITE if hi else INK}),
+             (u, {"size": 11, "color": BRAND_TINT if hi else MUTED}),
+         ], space=0)
+    if i < len(funnel) - 1:
+        arrow(s, x + 1.53, 2.175, x + 1.74, 2.175, color=BRAND, width=1.75)
 rect(s, 0.6, 3.25, 6.15, 3.55, fill=WHITE, border=LINE, anchor=MSO_ANCHOR.TOP, paras=[
     ("Human chốt 35 quyết định (26 D + 9 OQ)", {"bold": True, "size": 15}),
     "**2 lần khác AI:** D-01 thêm vai trò `doctor` / `admin` · US-05 nâng Should → **Must**",
@@ -515,22 +523,25 @@ ch.value_axis.maximum_scale = 2200
 ch.category_axis.reverse_order = True
 ch.category_axis.tick_labels.font.size = Pt(12)
 text(s, 0.6, 1.35, 5.4, 0.4, "**36 tệp · +3 268 / −47 dòng** so với `main`", size=16)
-for i, (n, l, f, c) in enumerate([("0", "dependency mới", OK_TINT, OK), ("0", "dòng sửa ở api.test.js", OK_TINT, OK),
+for i, (n, l, f, c) in enumerate([("0", "dependency mới", OK_TINT, OK), ("0", "test gốc bị sửa", OK_TINT, OK),
                                   ("8", "bảng CSDL mới", BRAND_TINT, BRAND)]):
-    rect(s, 0.6 + i * 1.8, 4.55, 1.7, 1.15, fill=f, border=None, align=PP_ALIGN.CENTER,
-         paras=[(n, {"size": 26, "bold": True, "color": c}), (l, {"size": 11})], space=0)
-text(s, 0.6, 5.9, 5.4, 1.0, [
-    "`waitlist_entries` · `priority_changes` · `offer_rounds` · `slot_events` · `offers` · `notifications` · "
-    "`waitlist_settings` · `settings_changes`; `users` thêm vai trò `doctor` / `admin`."], size=11, color=MUTED)
+    rect(s, 0.6 + i * 1.83, 4.5, 1.73, 1.05, fill=f, border=None, align=PP_ALIGN.CENTER, pad=0.05,
+         paras=[(n, {"size": 26, "bold": True, "color": c}), (l, {"size": 11.5})], space=0)
+rect(s, 0.6, 5.75, 5.39, 1.05, fill=WHITE, border=LINE, anchor=MSO_ANCHOR.TOP, pad=0.1, paras=[
+    ("8 bảng mới", {"bold": True, "size": 11.5}),
+    "waitlist_entries · priority_changes · offer_rounds · slot_events · offers · notifications · "
+    "waitlist_settings · settings_changes",
+], size=10.5, color=MUTED, space=2)
 table(s, 6.3, 1.35, 6.43, [
-    ["Lớp", "Mới", "Sửa"],
+    ["Lớp", "Tạo mới", "Sửa"],
     ["Routes", "`waitlist` · `offers` · `notifications` · `_wrap`", "—"],
     ["Services", "`waitlistService` · `offerService` · **offerEngine** · `notificationService`", "`appointmentService` · `slotService`"],
     ["Repositories", "`waitlist` · `offer` · `slotEvent` · `notification` · `settings` · `patient`", "`slot` · `appointment` · `doctor`"],
-    ["Hạ tầng", "`config.js` · `events/waitlistBus.js` · `jobs/offerSweeper.js` · `notificationTemplates.js`", "`server.js` · `db/migrate` · `seed` · `pool`"],
-    ["UI", "panel Danh sách chờ · Đề xuất · Thông báo · thẻ đề xuất có đếm ngược", "`index.html` · `main.js` · `staff.js` · `patient.js` · `styles.css`"],
-    ["Test", "`waitlist.test.js` (50) · `legacy-rules.test.js` (5) · `helpers.js`", "`package.json` (script test)"],
-], [1.25, 3.13, 2.05], size=11, row_h=0.78, bold_first_col=True)
+    ["Hạ tầng", "`config` · `waitlistBus` · `offerSweeper` · `notificationTemplates`", "`server.js` · `migrate` · `seed` · `pool`"],
+    ["CSDL", "8 bảng (ô bên trái)", "`users`: vai trò `doctor` / `admin`, `doctor_id`"],
+    ["UI", "Panel danh sách chờ, đề xuất, thông báo; thẻ đề xuất đếm ngược", "`index.html` · `main.js` · `staff.js` · `patient.js` · `styles.css`"],
+    ["Test", "`waitlist.test.js` (50) · `legacy-rules.test.js` (5)", "`package.json` (script test)"],
+], [1.2, 3.03, 2.2], size=10.5, row_h=0.71, header_h=0.4, bold_first_col=True)
 
 # ───────────────────────────── S10 — Blueprint → code ─────────────────────────────
 
