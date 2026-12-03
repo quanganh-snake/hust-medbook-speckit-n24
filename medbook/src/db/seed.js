@@ -3,6 +3,14 @@ const { pool } = require("./pool");
 async function resetData() {
   await pool.query(`
     truncate table
+      notifications,
+      offers,
+      offer_rounds,
+      slot_events,
+      priority_changes,
+      waitlist_entries,
+      settings_changes,
+      waitlist_settings,
       appointments,
       slots,
       doctors,
@@ -91,6 +99,22 @@ async function seed(options = {}) {
         ) then 'booked'
         else excluded.status
       end;
+  `);
+
+  // 001-waiting-list (data-model.md §5): chỉ thêm, không ghi đè dữ liệu đã có (BR-30).
+  await pool.query(`
+    insert into users (id, name, email, demo_password, role, patient_id, doctor_id) values
+      (9, 'BS. Phạm Mạnh Hùng', 'bs.hung@medbook.local', 'demo123', 'doctor', null, 1),
+      (10, 'BS. Nguyễn Thu Mai', 'bs.mai@medbook.local', 'demo123', 'doctor', null, 2),
+      (11, 'BS. Lê Minh Quân', 'bs.quan@medbook.local', 'demo123', 'doctor', null, 3),
+      (12, 'BS. Hoàng Anh Tuấn', 'bs.tuan@medbook.local', 'demo123', 'doctor', null, 4),
+      (13, 'BS. Vũ Ngọc Hà', 'bs.ha@medbook.local', 'demo123', 'doctor', null, 5),
+      (14, 'BS. Đặng Quốc Bảo', 'bs.bao@medbook.local', 'demo123', 'doctor', null, 6),
+      (15, 'Quản trị hệ thống', 'admin@medbook.local', 'demo123', 'admin', null, null)
+    on conflict do nothing;
+
+    insert into waitlist_settings (id, response_minutes, min_lead_minutes) values (1, 15, 120)
+    on conflict do nothing;
   `);
 
   await pool.query(`

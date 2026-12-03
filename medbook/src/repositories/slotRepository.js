@@ -73,6 +73,53 @@ async function updateStatus(client, slotId, status) {
   await client.query("update slots set status = $2 where id = $1", [slotId, status]);
 }
 
+/** BR-23, R-08: thời điểm bắt đầu slot theo giờ Việt Nam. */
+const SLOT_START_AT = "((s.date + s.start_time) at time zone 'Asia/Ho_Chi_Minh')";
+
+/** Khóa slot kèm ngữ cảnh mà engine / chấp nhận đề xuất cần (bác sĩ, chuyên khoa, giờ). */
+async function findForUpdateWithContext(client, slotId) {
+  const result = await client.query(
+    `select
+       s.id,
+       s.status,
+       s.doctor_id as "doctorId",
+       d.name as "doctorName",
+       d.specialization_id as "specializationId",
+       to_char(s.date, 'YYYY-MM-DD') as date,
+       to_char(s.start_time, 'HH24:MI') as "startTime",
+       to_char(s.end_time, 'HH24:MI') as "endTime",
+       ${SLOT_START_AT} as "startAt"
+     from slots s
+     join doctors d on d.id = s.doctor_id
+     where s.id = $1
+     for update of s`,
+    [slotId],
+  );
+  return result.rows[0] || null;
+}
+
+/** BR-12: còn ít nhất `minutes` phút tới giờ khám. So với `now()` của CSDL. */
+async function hasLeadTime(client, slotId, minutes) {
+  const result = await client.query(
+    `select ${SLOT_START_AT} >= now() + make_interval(mins => $2::int) as ok
+     from slots s where s.id = $1`,
+    [slotId, minutes],
+  );
+  return Boolean(result.rows[0] && result.rows[0].ok);
+}
+
+async function updateTimesAndStatus(client, { id, startTime, endTime, status }) {
+  await client.query(
+    `update slots
+     set
+       start_time = coalesce($2, start_time),
+       end_time = coalesce($3, end_time),
+       status = coalesce($4, status)
+     where id = $1`,
+    [id, startTime || null, endTime || null, status || null],
+  );
+}
+
 async function updateSlot({ id, startTime, endTime, status }) {
   const rows = await query(
     `update slots
@@ -97,4 +144,8 @@ module.exports = {
   findForUpdate,
   updateStatus,
   updateSlot,
+  SLOT_START_AT,
+  findForUpdateWithContext,
+  hasLeadTime,
+  updateTimesAndStatus,
 };

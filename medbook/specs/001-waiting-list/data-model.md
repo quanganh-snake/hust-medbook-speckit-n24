@@ -31,6 +31,16 @@ Chỉ mục: `create unique index one_waiting_entry_per_patient_specialization o
 ### ENT-02 `priority_changes` — lịch sử đổi ưu tiên
 `id` serial PK · `entry_id` FK not null · `old_priority`, `new_priority` smallint not null · `reason` text not null CHECK `length(trim(reason)) > 0` · `changed_by` FK `users` · `changed_at` timestamptz default `now()` (BR-05, BR-22).
 
+### ENT-04 `offer_rounds` — vòng mời
+| Cột | Kiểu | Ràng buộc |
+| --- | --- | --- |
+| `id` | serial | PK |
+| `slot_id` | integer | not null, FK `slots` |
+| `status` | varchar(20) | CHECK `in ('open','filled','no_candidate','insufficient_time','stopped')` |
+| `started_at` / `ended_at` | timestamptz | `started_at` default `now()` |
+
+Chỉ mục: `create unique index one_open_round_per_slot on offer_rounds(slot_id) where status = 'open'` (AD-02 — định nghĩa "slot đang giữ").
+
 ### ENT-03 `slot_events` — outbox
 | Cột | Kiểu | Ràng buộc |
 | --- | --- | --- |
@@ -38,21 +48,13 @@ Chỉ mục: `create unique index one_waiting_entry_per_patient_specialization o
 | `slot_id` | integer | not null, FK `slots` |
 | `source` | varchar(30) | CHECK `in ('appointment_cancelled','slot_reopened')` (BR-09) |
 | `hold_applied` | boolean | not null — slot được giữ ngay trong giao dịch nguồn (AD-06) |
+| `round_id` | integer | null, FK `offer_rounds` — vòng tạo cùng giao dịch khi giữ slot; CHECK `hold_applied = (round_id is not null)` (research R-06) |
 | `created_at` | timestamptz | default `now()` |
 | `processed_at` | timestamptz | null |
 
-Chỉ mục: `slot_events(created_at) where processed_at is null`.
+Chỉ mục: `slot_events(id) where processed_at is null` (engine lấy theo `order by id`).
 
-### ENT-04 `offer_rounds` — vòng mời
-| Cột | Kiểu | Ràng buộc |
-| --- | --- | --- |
-| `id` | serial | PK |
-| `slot_id` | integer | not null, FK `slots` |
-| `event_id` | integer | null, FK `slot_events` |
-| `status` | varchar(20) | CHECK `in ('open','filled','no_candidate','insufficient_time','stopped')` |
-| `started_at` / `ended_at` | timestamptz | `started_at` default `now()` |
-
-Chỉ mục: `create unique index one_open_round_per_slot on offer_rounds(slot_id) where status = 'open'` (AD-02 — định nghĩa "slot đang giữ").
+> Sửa ở Day 3 Bước 3 (Constitution VII): bản Day 2 đặt `offer_rounds.event_id`, mâu thuẫn với research R-06 và T009 (sự kiện trỏ tới vòng). Chọn sự kiện → vòng vì vòng được tạo trước sự kiện trong giao dịch hủy; vì vậy `offer_rounds` được tạo trước `slot_events` (mã ENT giữ nguyên).
 
 ### ENT-05 `offers` — đề xuất
 | Cột | Kiểu | Ràng buộc |
