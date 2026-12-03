@@ -9,9 +9,7 @@ import re
 from lxml import etree
 from PIL import Image
 from pptx import Presentation
-from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
-from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
@@ -90,6 +88,10 @@ def _fill_tf(tf, paras, size, color, bold, align, space, font, line=None):
         opts = {}
         if isinstance(item, tuple):
             item, opts = item
+        # Một số trình chiếu (bản xem trước trên web) ngắt dòng sai khi gặp " · " trong đoạn phải xuống dòng
+        # (cắt giữa từ). Đoạn dài dùng dấu phẩy để chỗ ngắt dòng luôn là khoảng trắng thường.
+        if len(item) > 24 and not opts.get("keep_dot"):
+            item = item.replace(" · ", ", ")
         for t, b, mono in _runs(item):
             r = p.add_run()
             r.text = t
@@ -219,6 +221,22 @@ def code(slide, x, y, w, h, lines, size=10.5, title=None):
     return box
 
 
+def hbars(slide, x, y, w, items, vmax, label_w=1.5, row_h=0.6, fmt="{}", value_w=0.95):
+    """Biểu đồ cột ngang vẽ bằng shape — hiển thị giống nhau trên mọi trình chiếu (chart gốc thì không)."""
+    bar_x = x + label_w + 0.12
+    bar_max = w - label_w - 0.12 - value_w
+    for i, (label, value, color) in enumerate(items):
+        top = y + i * row_h
+        bar_h = row_h * 0.62
+        text(slide, x, top, label_w, row_h, label, size=12, color=INK, align=PP_ALIGN.RIGHT,
+             anchor=MSO_ANCHOR.MIDDLE)
+        bw = max(bar_max * value / vmax, 0.04)
+        rect(slide, bar_x, top + (row_h - bar_h) / 2, bw, bar_h, fill=color, border=None,
+             shape=MSO_SHAPE.RECTANGLE)
+        text(slide, bar_x + bw + 0.08, top, value_w, row_h, fmt.format(value), size=13, bold=True,
+             anchor=MSO_ANCHOR.MIDDLE)
+
+
 def chip(slide, x, y, label, fill=BRAND_TINT, color=BRAND, w=None, size=10.5):
     w = w or (0.16 + 0.085 * len(label))
     return rect(slide, x, y, w, 0.3, fill=fill, border=None, radius=0.5, paras=[label], size=size,
@@ -232,11 +250,11 @@ def new_slide(section, title, star=False, notes=""):
     global slide_no
     slide_no += 1
     s = prs.slides.add_slide(BLANK)
-    text(s, 0.6, 0.32, 9, 0.3, section.upper(), size=11, color=BRAND, bold=True)
+    text(s, 0.6, 0.32, 9, 0.3, [(section.upper(), {"keep_dot": True})], size=11, color=BRAND, bold=True)
     text(s, 0.6, 0.58, 11.6, 0.7, title, size=26, bold=True)
     if star:
         chip(s, SW - 1.95, 0.36, "★ bản 5 phút", fill=WARN_TINT, color=WARN, w=1.35, size=10)
-    text(s, 0.6, 7.08, 8, 0.25, FOOTER, size=9, color=MUTED)
+    text(s, 0.6, 7.08, 8, 0.25, [(FOOTER, {"keep_dot": True})], size=9, color=MUTED)
     text(s, SW - 1.4, 7.08, 0.8, 0.25, str(slide_no), size=9, color=MUTED, align=PP_ALIGN.RIGHT)
     s.notes_slide.notes_text_frame.text = notes
     return s
@@ -351,30 +369,8 @@ s = new_slide("Phần 1 · Input từ Day 2", "Input 2 — Architecture Blueprin
     "Impact analysis: 13/16 endpoint không đổi; phải sửa cancelAppointment, updateSlot (lúc đó chưa có giao dịch) và bảng users; 7 rủi ro tích hợp I-1…I-7. "
     "Trade-off matrix 10 tiêu chí, tối đa 500 điểm: A đồng bộ trong giao dịch 285, B Outbox + engine trong tiến trình 370, C worker riêng 320. "
     "Chọn B. Bảng bên phải là 6 quyết định kiến trúc Human chốt. RD-03 và RD-04 Human chọn mạnh tay hơn AI."))
-cd = CategoryChartData()
-cd.categories = ["A · Đồng bộ trong giao dịch", "B · Outbox + Engine", "C · Worker riêng"]
-cd.add_series("Điểm", (285, 370, 320))
-gf = s.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, Inches(0.6), Inches(1.55), Inches(5.6), Inches(2.6), cd)
-ch = gf.chart
-ch.has_legend = False
-ch.has_title = False
-plot = ch.plots[0]
-plot.gap_width = 60
-plot.has_data_labels = True
-plot.data_labels.font.size = Pt(13)
-plot.data_labels.font.bold = True
-plot.data_labels.position = XL_LABEL_POSITION.OUTSIDE_END
-ser = plot.series[0]
-for i, pt_color in enumerate([LINE, BRAND, BRAND_LINE]):
-    pt = ser.points[i]
-    pt.format.fill.solid()
-    pt.format.fill.fore_color.rgb = pt_color
-ch.value_axis.maximum_scale = 450
-ch.value_axis.visible = False
-ch.value_axis.has_major_gridlines = False
-ch.category_axis.tick_labels.font.size = Pt(12)
-ch.category_axis.reverse_order = True
-ch.font.name = FONT
+hbars(s, 0.6, 1.7, 5.6, [("A · Đồng bộ trong giao dịch", 285, LINE), ("B · Outbox + Engine", 370, BRAND),
+                         ("C · Worker riêng", 320, BRAND_LINE)], vmax=400, label_w=2.3, row_h=0.72)
 text(s, 0.6, 1.3, 5.6, 0.3, "Trade-off matrix · 10 tiêu chí · tối đa 500", size=11, color=MUTED, bold=True)
 rect(s, 0.6, 4.35, 5.6, 2.45, fill=WHITE, border=LINE, anchor=MSO_ANCHOR.TOP, paras=[
     ("Impact Analysis & rủi ro", {"bold": True, "size": 15}),
@@ -501,27 +497,9 @@ text(s, 0.6, 6.55, 12.1, 0.4, "Cùng với: mã nguồn `src/` · `public/` · `
 s = new_slide("Phần 3 · Thay đổi trong code", "Thay đổi code — tổng quan", star=True, notes=(
     "≈35 giây. Số liệu từ git diff --stat main..HEAD. Nhấn mạnh: tests chiếm gần 1/3 số dòng mới; "
     "package.json chỉ đổi script test (thêm --test-concurrency=1); tests/api.test.js không đổi một dòng."))
-cd = CategoryChartData()
-cd.categories = ["src/ (26 tệp)", "tests/ (3 tệp)", "public/ (6 tệp)", "server.js"]
-cd.add_series("Dòng thêm", (1756, 1070, 425, 18))
-gf = s.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, Inches(0.6), Inches(1.75), Inches(5.3), Inches(2.55), cd)
-ch = gf.chart
-ch.has_legend = False
-ch.has_title = False
-plot = ch.plots[0]
-plot.gap_width = 55
-plot.has_data_labels = True
-plot.data_labels.font.size = Pt(12)
-plot.data_labels.font.bold = True
-plot.data_labels.number_format = '"+"#,##0'
-plot.data_labels.number_format_is_linked = False
-plot.series[0].format.fill.solid()
-plot.series[0].format.fill.fore_color.rgb = BRAND
-ch.value_axis.visible = False
-ch.value_axis.has_major_gridlines = False
-ch.value_axis.maximum_scale = 2200
-ch.category_axis.reverse_order = True
-ch.category_axis.tick_labels.font.size = Pt(12)
+hbars(s, 0.6, 1.9, 5.4, [("src/ (26 tệp)", 1756, BRAND), ("tests/ (3 tệp)", 1070, BRAND),
+                         ("public/ (6 tệp)", 425, BRAND), ("server.js", 18, BRAND)],
+      vmax=1756, label_w=1.45, row_h=0.6, fmt="+{:,}")
 text(s, 0.6, 1.35, 5.4, 0.4, "**36 tệp · +3 268 / −47 dòng** so với `main`", size=16)
 for i, (n, l, f, c) in enumerate([("0", "dependency mới", OK_TINT, OK), ("0", "test gốc bị sửa", OK_TINT, OK),
                                   ("8", "bảng CSDL mới", BRAND_TINT, BRAND)]):
